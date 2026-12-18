@@ -29,6 +29,8 @@ export interface TimelineEntry {
   fields?: ChangedField[];
   /** Made by Crumble itself (an edit, import, undo...), not by the site. */
   byCrumble: boolean;
+  /** Crumble put a locked cookie back. */
+  byLock?: boolean;
 }
 
 /** Fields that differ between two versions of a cookie, in display order. */

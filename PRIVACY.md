@@ -14,9 +14,10 @@ Crumble is a browser extension for viewing and editing the cookies, localStorage
 On your computer only:
 
 - your pins, display settings and the profiles you save (a profile contains the cookie and storage values you chose to save);
+- cookies you lock (the locked version, including its value, so Crumble can put it back);
 - a short undo history, kept only until the browser closes.
 
-You can delete profiles in the panel. Removing the extension deletes everything it stored.
+You can delete profiles and unlock cookies in the panel. Removing the extension deletes everything it stored.
 
 ## What Crumble shares
 

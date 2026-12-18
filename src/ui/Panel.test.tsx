@@ -550,4 +550,26 @@ describe('panel', () => {
     ).toBe('false');
     expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   });
+
+  it('locks and unlocks a cookie from its detail', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(row('theme'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lock value' }));
+    expect(screen.getByText(/Locked at this value/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cookies' }));
+    expect(within(row('theme')).getByText('Locked')).toBeTruthy();
+
+    // The site changes it; Crumble puts it back.
+    const [theme] = fakeCookies.find('theme');
+    await act(async () => {
+      fakeCookies.external({ ...theme!, value: 'light' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fakeCookies.find('theme')[0]?.value).toBe('dark');
+
+    fireEvent.click(row('theme'));
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock value' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cookies' }));
+    expect(within(row('theme')).queryByText('Locked')).toBeNull();
+  });
 });

@@ -433,4 +433,32 @@ test.describe('with site access', () => {
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('on');
   });
+
+  test('puts a locked cookie back when the page overwrites it, without looping', async ({
+    openPanel,
+    site
+  }) => {
+    const panel = await openPanel();
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Lock value' }).click();
+    await panel.locator('.p-back').click();
+    await expect(row(panel, 'plain').getByText('Locked')).toBeVisible();
+
+    await site.evaluate(() => {
+      document.cookie = 'plain=overwritten; path=/';
+    });
+    await expect.poll(() => site.evaluate(() => document.cookie)).toContain('plain=hello');
+
+    // Settles: exactly the page's change and one restore, nothing after.
+    await site.waitForTimeout(1000);
+    expect(await site.evaluate(() => document.cookie)).toContain('plain=hello');
+    await panel.getByRole('button', { name: /^Activity/ }).click();
+    const items = panel
+      .getByRole('list', { name: 'Cookie changes' })
+      .getByRole('listitem')
+      .filter({ hasText: 'plain' });
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText('restored by lock');
+    await expect(items.nth(1)).not.toContainText('by Crumble');
+  });
 });

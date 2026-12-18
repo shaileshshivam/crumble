@@ -1,3 +1,4 @@
+import { getCookieIdentityKey } from '../../../app/cookie-data.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   formatSameSite,
@@ -199,6 +200,7 @@ export function CookieDetail() {
   const controller = useController();
   const cookie = useAppState(selectSelectedCookie);
   const pins = useAppState((s) => s.cookiePins);
+  const locks = useAppState((s) => s.cookieLocks);
   const tabUrl = useAppState((s) => s.tab.url);
   const [now] = useState(() => Date.now());
   // Keep showing the last version if the site deletes it while it's open.
@@ -211,6 +213,7 @@ export function CookieDetail() {
   const onCopied = (label: string) =>
     controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
   const pinned = isCookiePinned(pins, shown);
+  const locked = Boolean(locks[getCookieIdentityKey(shown)]);
   const host = hostOf(shown);
   const partition = getCookiePartitionSite(shown);
   const issues = evaluateCookiePolicies(shown);
@@ -225,17 +228,30 @@ export function CookieDetail() {
       backLabel="Cookies"
       onBack={() => controller.select(null)}
       actions={
-        <button
-          type="button"
-          className={`p-icon-btn${pinned ? ' is-on' : ''}`}
-          aria-pressed={pinned}
-          aria-label={pinned ? 'Unpin' : 'Pin to top'}
-          title={pinned ? 'Unpin' : 'Pin to top'}
-          disabled={gone}
-          onClick={() => controller.toggleCookiePin(shown)}
-        >
-          <PinIcon size={16} />
-        </button>
+        <>
+          <button
+            type="button"
+            className={`p-icon-btn${locked ? ' is-on' : ''}`}
+            aria-pressed={locked}
+            aria-label={locked ? 'Unlock value' : 'Lock value'}
+            title={locked ? 'Unlock' : 'Lock at this value: put it back if it changes while open'}
+            disabled={gone && !locked}
+            onClick={() => controller.toggleCookieLock(shown)}
+          >
+            <LockIcon size={16} />
+          </button>
+          <button
+            type="button"
+            className={`p-icon-btn${pinned ? ' is-on' : ''}`}
+            aria-pressed={pinned}
+            aria-label={pinned ? 'Unpin' : 'Pin to top'}
+            title={pinned ? 'Unpin' : 'Pin to top'}
+            disabled={gone}
+            onClick={() => controller.toggleCookiePin(shown)}
+          >
+            <PinIcon size={16} />
+          </button>
+        </>
       }
       footer={
         <>
@@ -328,6 +344,24 @@ export function CookieDetail() {
       ) : null}
 
       <div className="p-props">
+        {locked ? (
+          <Prop
+            label="Lock"
+            value={
+              <span className="p-page-verdict">
+                <span>Locked at this value. Put back if it changes while this panel is open.</span>
+                <button
+                  type="button"
+                  className="p-link-btn is-inline"
+                  onClick={() => controller.toggleCookieLock(shown)}
+                >
+                  Unlock
+                </button>
+              </span>
+            }
+            onCopied={onCopied}
+          />
+        ) : null}
         {parseFlag(shown.value) && !gone ? (
           <Prop
             label="On/off"

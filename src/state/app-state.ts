@@ -1,4 +1,4 @@
-import type { Cookie } from '../services/cookies';
+import type { Cookie, CookieRecord } from '../services/cookies';
 import type { FrameStorage, StorageArea, StorageEntry } from '../services/page-storage';
 import {
   DEFAULT_SETTINGS,
@@ -84,6 +84,8 @@ export interface AppState {
   collapsedSites: Record<string, boolean>;
 
   cookiePins: Record<string, boolean>;
+  /** Identity key → the version a cookie is locked at (enforced while open). */
+  cookieLocks: Record<string, CookieRecord>;
   storagePins: Record<string, boolean>;
   profiles: ProfileRecord[];
   settings: Settings;
@@ -124,6 +126,7 @@ export function createInitialState(): AppState {
     selectedId: null,
     collapsedSites: {},
     cookiePins: {},
+    cookieLocks: {},
     storagePins: {},
     profiles: [],
     settings: DEFAULT_SETTINGS,

@@ -201,7 +201,7 @@ function TimelineItem({ entry, now }: { entry: TimelineEntry; now: number }) {
           <time dateTime={new Date(entry.at).toISOString()} title={longDate(entry.at)}>
             {now - entry.at < 5000 ? 'just now' : relativeTime(entry.at, now)}
           </time>
-          {entry.byCrumble ? ' · by Crumble' : ''}
+          {entry.byLock ? ' · restored by lock' : entry.byCrumble ? ' · by Crumble' : ''}
         </p>
       </div>
     </li>

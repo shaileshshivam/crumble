@@ -52,6 +52,8 @@ export interface StorageUndo {
 
 export interface PersistedState {
   cookiePins: Record<string, boolean>;
+  /** Identity key → the version the cookie is locked at. */
+  cookieLocks: Record<string, CookieRecord>;
   storagePins: Record<string, boolean>;
   profiles: ProfileRecord[];
   settings: Settings;
@@ -71,6 +73,7 @@ export interface LegacyStorage {
 
 export const KEYS = {
   cookiePins: 'crumble.pins.cookies',
+  cookieLocks: 'crumble.locks.cookies',
   storagePins: 'crumble.pins.storage',
   profiles: 'crumble.profiles',
   settings: 'crumble.settings',
@@ -90,6 +93,7 @@ export const MAX_UNDO = 10;
 
 export const DEFAULT_STATE: PersistedState = {
   cookiePins: {},
+  cookieLocks: {},
   storagePins: {},
   profiles: [],
   settings: DEFAULT_SETTINGS,
@@ -99,6 +103,7 @@ export const DEFAULT_STATE: PersistedState = {
 export interface Persistence {
   load(): Promise<PersistedState>;
   saveCookiePins(pins: Record<string, boolean>): Promise<void>;
+  saveCookieLocks(locks: Record<string, CookieRecord>): Promise<void>;
   saveStoragePins(pins: Record<string, boolean>): Promise<void>;
   saveProfiles(profiles: ProfileRecord[]): Promise<void>;
   saveSettings(settings: Settings): Promise<void>;
@@ -115,11 +120,18 @@ export function createPersistence(
   return {
     async load() {
       const [stored, sessionStored] = await Promise.all([
-        local.get([KEYS.cookiePins, KEYS.storagePins, KEYS.profiles, KEYS.settings]),
+        local.get([
+          KEYS.cookiePins,
+          KEYS.cookieLocks,
+          KEYS.storagePins,
+          KEYS.profiles,
+          KEYS.settings
+        ]),
         undoArea ? undoArea.get([KEYS.undo]) : Promise.resolve({} as Record<string, unknown>)
       ]);
       return {
         cookiePins: asBooleanRecord(stored[KEYS.cookiePins]),
+        cookieLocks: asLockRecord(stored[KEYS.cookieLocks]),
         storagePins: asBooleanRecord(stored[KEYS.storagePins]),
         profiles: Array.isArray(stored[KEYS.profiles])
           ? (stored[KEYS.profiles] as unknown[]).filter(isProfileRecord)
@@ -131,6 +143,7 @@ export function createPersistence(
       };
     },
     saveCookiePins: (pins) => local.set({ [KEYS.cookiePins]: pins }),
+    saveCookieLocks: (locks) => local.set({ [KEYS.cookieLocks]: locks }),
     saveStoragePins: (pins) => local.set({ [KEYS.storagePins]: pins }),
     saveProfiles: (profiles) => local.set({ [KEYS.profiles]: profiles }),
     saveSettings: (settings) => local.set({ [KEYS.settings]: settings }),
@@ -236,4 +249,21 @@ function isUndoEntry(value: unknown): value is UndoEntry {
     Array.isArray(candidate.restore) &&
     Array.isArray(candidate.remove)
   );
+}
+
+/** Locked cookies: identity key → a record with at least name, value and domain. */
+function asLockRecord(value: unknown): Record<string, CookieRecord> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const locks: Record<string, CookieRecord> = {};
+  for (const [key, record] of Object.entries(value as Record<string, unknown>)) {
+    const r = record as Partial<CookieRecord> | null;
+    if (
+      r &&
+      typeof r.name === 'string' &&
+      typeof r.value === 'string' &&
+      typeof r.domain === 'string'
+    )
+      locks[key] = r as CookieRecord;
+  }
+  return locks;
 }

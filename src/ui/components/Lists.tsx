@@ -5,7 +5,7 @@ import {
   isCookiePinned
 } from '../../../app/cookie-data.js';
 import { CopyButton } from '../../components/value/CopyButton';
-import { ChevronIcon, KindIcons, MoreIcon } from '../../components/value/icons';
+import { ChevronIcon, KindIcons, LockIcon, MoreIcon } from '../../components/value/icons';
 import {
   policyIssues,
   selectCookieGroups,
@@ -71,7 +71,7 @@ interface RowProps {
   name: string;
   /** Subdomain shown under the meta in the grouped view, e.g. "api". */
   subdomain?: string;
-  tags: Array<{ label: string; tone?: 'warn'; title?: string }>;
+  tags: Array<{ label: string; tone?: 'warn' | 'lock'; title?: string }>;
   preview: string;
   /** Hide the value (shoulder-surfing protection); type tags stay visible. */
   masked: boolean;
@@ -110,6 +110,7 @@ const Row = memo(function Row(props: RowProps) {
                 className={`p-tag${tag.tone ? ` is-${tag.tone}` : ''}`}
                 title={tag.title}
               >
+                {tag.tone === 'lock' ? <LockIcon size={10} /> : null}
                 {tag.label}
               </span>
             ))}
@@ -151,6 +152,7 @@ function useNow() {
 function useCookieRowProps() {
   const controller = useController();
   const pins = useAppState((s) => s.cookiePins);
+  const locks = useAppState((s) => s.cookieLocks);
   const mask = useAppState((s) => s.settings.mask);
   const changedAt = useAppState((s) => s.changedAt);
   const now = useNow();
@@ -161,6 +163,13 @@ function useCookieRowProps() {
     const id = getCookieIdentityKey(cookie);
     const Icon = KindIcons[cookieKind(cookie)];
     const tags: RowProps['tags'] = [];
+    if (locks[id]) {
+      tags.push({
+        label: 'Locked',
+        tone: 'lock',
+        title: 'Crumble puts this value back if it changes while the panel is open'
+      });
+    }
     const tag = valueTag(cookie.value);
     if (tag) tags.push({ label: tag });
     const partition = getCookiePartitionSite(cookie);

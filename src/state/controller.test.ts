@@ -470,3 +470,90 @@ describe('quick toggles', () => {
     expect(fakeScripting.local()).toMatchObject({ debug: '1' });
   });
 });
+
+describe('locks', () => {
+  const value = (fakeCookies: ReturnType<typeof createFakeCookies>, name: string) =>
+    fakeCookies.find(name)[0]?.value;
+
+  it('puts a locked cookie back when the site changes or removes it', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    controller.toggleCookieLock(sid!);
+    expect(Object.keys(store.getState().cookieLocks)).toHaveLength(1);
+
+    fakeCookies.external({ ...sid!, value: 'site-wrote' });
+    await vi.waitFor(() => expect(value(fakeCookies, 'sid')).toBe('abc'));
+    await vi.waitFor(() => expect(store.getState().notice?.text).toBe('Restored locked “sid”.'));
+    const [restore, change] = store.getState().timeline;
+    expect(restore).toMatchObject({ kind: 'changed', byLock: true, cookie: { value: 'abc' } });
+    expect(change).toMatchObject({
+      kind: 'changed',
+      byCrumble: false,
+      cookie: { value: 'site-wrote' }
+    });
+
+    fakeCookies.externalRemove(fakeCookies.find('sid')[0]!);
+    await vi.waitFor(() => expect(value(fakeCookies, 'sid')).toBe('abc'));
+  });
+
+  it('gives up instead of fighting a site that keeps rewriting', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    controller.toggleCookieLock(sid!);
+    for (let i = 1; i <= 6; i++) {
+      fakeCookies.external({ ...sid!, value: `v${i}` });
+      await vi.waitFor(() => expect(['abc', `v${i}`]).toContain(value(fakeCookies, 'sid')));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    await vi.waitFor(() => expect(store.getState().cookieLocks).toEqual({}));
+    expect(store.getState().notice).toMatchObject({ tone: 'error' });
+    expect(store.getState().notice?.text).toMatch(/Unlocked “sid”: the site changed it 6 times/);
+    expect(value(fakeCookies, 'sid')).toBe('v6');
+  });
+
+  it('follows edits and undo made in Crumble, and ends on delete', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    controller.toggleCookieLock(sid!);
+    await controller.saveCookie({ ...sid!, value: 'mine' }, sid!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(value(fakeCookies, 'sid')).toBe('mine');
+    expect(Object.values(store.getState().cookieLocks)[0]?.value).toBe('mine');
+
+    await controller.undo();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(value(fakeCookies, 'sid')).toBe('abc');
+    expect(Object.values(store.getState().cookieLocks)[0]?.value).toBe('abc');
+
+    await controller.deleteCookies(fakeCookies.find('sid'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fakeCookies.find('sid')).toEqual([]);
+    expect(store.getState().cookieLocks).toEqual({});
+  });
+
+  it('restores locks that changed while the panel was closed, and drops expired ones', async () => {
+    const live = makeCookie({ name: 'sid', domain: 'app.example.com', value: 'changed' });
+    const fakeCookies = createFakeCookies([live]);
+    const local = createMemoryArea();
+    await local.set({
+      'crumble.locks.cookies': {
+        [getCookieIdentityKey(live)]: { ...live, value: 'locked' },
+        'gone|x': { ...live, name: 'old', session: false, expirationDate: 1 }
+      }
+    });
+    const store = createStore(createInitialState());
+    const controller = createAppController(store, {
+      cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
+      tabs: createTabService(createFakeTabs().api, undefined),
+      pageStorage: createPageStorageService(createFakeScripting({}).api),
+      persistence: createPersistence(local, createMemoryArea()),
+      download: vi.fn(async () => true),
+      copy: vi.fn(async () => true),
+      now: () => 1_800_000_000_000
+    });
+    await controller.start();
+    expect(fakeCookies.find('sid')[0]?.value).toBe('locked');
+    expect(fakeCookies.find('old')).toEqual([]);
+    expect(Object.keys(store.getState().cookieLocks)).toEqual([getCookieIdentityKey(live)]);
+  });
+});

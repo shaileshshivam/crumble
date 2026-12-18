@@ -23,6 +23,7 @@ import type { Store } from '../core/store';
 import {
   applyCookieChanges,
   type Cookie,
+  type CookieChange,
   type CookieRecord,
   type CookieService
 } from '../services/cookies';
@@ -90,6 +91,9 @@ export interface ImportResult {
 export const CHANGE_HIGHLIGHT_MS = 1600;
 /** How long a write by Crumble is attributed to it when its change event arrives. */
 const OWN_WRITE_MS = 3000;
+/** A lock gives up if the site changes the cookie this often, so they never fight. */
+const LOCK_WINDOW_MS = 10_000;
+const LOCK_MAX_RESTORES = 5;
 
 export type AppController = ReturnType<typeof createAppController>;
 
@@ -146,6 +150,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     }
   };
   let timelineSeq = 0;
+  // Lock enforcement: restore times per key, and restores whose change event
+  // hasn't arrived yet (to label them in the timeline).
+  const lockRestores = new Map<string, number[]>();
+  const lockWriting = new Set<string>();
 
   function notify(
     text: string,
@@ -282,6 +290,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     set({ ...persisted });
     await refreshTab();
     set({ ready: true });
+    await safe.restoreLocksAtStart();
 
     const stopCookies = services.cookies.onChanged((changes) => {
       const storeId = get().tab.cookieStoreId;
@@ -306,7 +315,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
       }
       const entries = timelineEntries(relevant, known, stamp, timelineSeq + 1, isOwnWrite);
       timelineSeq += entries.length;
+      for (const entry of entries) {
+        const key = getCookieIdentityKey(entry.cookie);
+        if (entry.byCrumble && lockWriting.delete(key)) entry.byLock = true;
+      }
       set({ cookies, changedAt, timeline: appendTimeline(get().timeline, entries) });
+      void safe.enforceLocks(relevant);
     });
     const stopTabs = services.tabs.onActiveTabChanged(() => {
       void safe.refreshTab();
@@ -377,6 +391,18 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const entry = id ? get().undo.find((item) => item.id === id) : get().undo[0];
     if (!entry) return;
     let failed = 0;
+    // Undo moves locks with it, so restored versions aren't reverted.
+    const locks = get().cookieLocks;
+    const touched = [...entry.remove, ...entry.restore].filter(
+      (cookie) => locks[getCookieIdentityKey(cookie)]
+    );
+    if (touched.length) {
+      const next = { ...locks };
+      for (const cookie of entry.remove) delete next[getCookieIdentityKey(cookie)];
+      for (const cookie of entry.restore)
+        if (locks[getCookieIdentityKey(cookie)]) next[getCookieIdentityKey(cookie)] = { ...cookie };
+      await saveLocks(next);
+    }
     for (const cookie of entry.remove) {
       await cookieWrites.remove(cookie).catch(() => (failed += 1));
     }
@@ -430,8 +456,20 @@ export function createAppController(store: Store<AppState>, services: Services) 
     original: Cookie | null,
     options: SaveOptions = {}
   ): Promise<boolean> {
+    // A locked cookie edited in Crumble stays locked, at the new value. Move
+    // the lock first, so its own change event isn't taken for the site's.
+    const lockBefore = get().cookieLocks;
+    if (original && lockBefore[getCookieIdentityKey(original)]) {
+      const locks = { ...lockBefore };
+      delete locks[getCookieIdentityKey(original)];
+      locks[getCookieIdentityKey(record)] = { ...original, ...record };
+      await saveLocks(locks);
+    }
     try {
       const written = await cookieWrites.set(record);
+      if (get().cookieLocks[getCookieIdentityKey(written)]) {
+        await saveLocks({ ...get().cookieLocks, [getCookieIdentityKey(written)]: { ...written } });
+      }
       const renamed = original !== null && !isSameCookieIdentity(original, written);
       if (renamed) {
         await cookieWrites.remove(original);
@@ -454,6 +492,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       );
       return true;
     } catch (error) {
+      if (lockBefore !== get().cookieLocks) await saveLocks(lockBefore);
       fail(error, 'The cookie could not be saved.');
       return false;
     }
@@ -461,6 +500,16 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   async function deleteCookies(cookies: Cookie[], label?: string): Promise<number> {
     if (!cookies.length) return 0;
+    // Deleting a locked cookie in Crumble ends its lock (first, so the
+    // removal isn't put back).
+    const lockedKeys = cookies
+      .map((cookie) => getCookieIdentityKey(cookie))
+      .filter((key) => get().cookieLocks[key]);
+    if (lockedKeys.length) {
+      const locks = { ...get().cookieLocks };
+      for (const key of lockedKeys) delete locks[key];
+      await saveLocks(locks);
+    }
     const deleted: Cookie[] = [];
     for (const cookie of cookies) {
       try {
@@ -1044,6 +1093,125 @@ export function createAppController(store: Store<AppState>, services: Services) 
     );
   }
 
+  // ── locks ──────────────────────────────────────────────────
+
+  async function saveLocks(locks: Record<string, CookieRecord>) {
+    set({ cookieLocks: locks });
+    await services.persistence.saveCookieLocks(locks).catch(() => undefined);
+  }
+
+  /** Locks a cookie at its current value, or unlocks it. */
+  function toggleCookieLock(cookie: Cookie) {
+    const key = getCookieIdentityKey(cookie);
+    const locks = { ...get().cookieLocks };
+    if (locks[key]) {
+      delete locks[key];
+      notify(`Unlocked “${cookie.name}”.`);
+    } else {
+      locks[key] = { ...cookie };
+      lockRestores.delete(key);
+      notify(
+        `Locked “${cookie.name}”. Crumble puts it back if it changes while this panel is open.`
+      );
+    }
+    void saveLocks(locks);
+  }
+
+  function dropLock(key: string) {
+    const locks = { ...get().cookieLocks };
+    delete locks[key];
+    lockRestores.delete(key);
+    void saveLocks(locks);
+  }
+
+  /**
+   * Whether the jar's version differs from the locked one in anything a site
+   * can change (a missing cookie counts). Identity fields match by key.
+   */
+  function lockBroken(locked: CookieRecord, current: Cookie | undefined): boolean {
+    if (!current) return true;
+    const session = Boolean((locked as Partial<Cookie>).session) || !locked.expirationDate;
+    const currentSession = Boolean(current.session) || !current.expirationDate;
+    return (
+      locked.value !== current.value ||
+      Boolean(locked.secure) !== Boolean(current.secure) ||
+      Boolean(locked.httpOnly) !== Boolean(current.httpOnly) ||
+      (locked.sameSite ?? 'unspecified') !== (current.sameSite ?? 'unspecified') ||
+      session !== currentSession ||
+      (!session && Math.abs((locked.expirationDate ?? 0) - (current.expirationDate ?? 0)) >= 1)
+    );
+  }
+
+  const lockExpired = (locked: CookieRecord) =>
+    !(locked as Partial<Cookie>).session &&
+    typeof locked.expirationDate === 'number' &&
+    locked.expirationDate * 1000 <= now();
+
+  /** Writes the locked version back, unless it expired or the site keeps fighting. */
+  async function restoreLock(key: string, locked: CookieRecord): Promise<boolean> {
+    if (lockExpired(locked)) {
+      dropLock(key);
+      notify(`“${locked.name}” expired, so its lock ended.`);
+      return false;
+    }
+    const recent = (lockRestores.get(key) ?? []).filter((at) => now() - at < LOCK_WINDOW_MS);
+    if (recent.length >= LOCK_MAX_RESTORES) {
+      dropLock(key);
+      notify(
+        `Unlocked “${locked.name}”: the site changed it ${recent.length + 1} times in 10 seconds.`,
+        'error'
+      );
+      return false;
+    }
+    lockRestores.set(key, [...recent, now()]);
+    lockWriting.add(key);
+    try {
+      await cookieWrites.set(locked);
+      return true;
+    } catch {
+      lockWriting.delete(key);
+      notify(`“${locked.name}” is locked but couldn’t be restored.`, 'error');
+      return false;
+    }
+  }
+
+  /** Called for every batch of cookie changes. */
+  async function enforceLocks(changes: CookieChange[]) {
+    const locks = get().cookieLocks;
+    const handled = new Set<string>();
+    for (const change of changes) {
+      const key = getCookieIdentityKey(change.cookie);
+      const locked = locks[key];
+      // No own-write exemption: Crumble's own restores match the lock, and
+      // its edits move the lock before writing.
+      if (!locked || handled.has(key)) continue;
+      handled.add(key);
+      const current = get().cookies.find((cookie) => getCookieIdentityKey(cookie) === key);
+      if (!lockBroken(locked, current)) continue;
+      const first = !(lockRestores.get(key) ?? []).some((at) => now() - at < LOCK_WINDOW_MS);
+      if ((await restoreLock(key, locked)) && first) {
+        notify(`Restored locked “${locked.name}”.`);
+      }
+    }
+  }
+
+  /** Locked cookies that changed while the panel was closed. */
+  async function restoreLocksAtStart() {
+    const storeId = get().tab.cookieStoreId;
+    let restored = 0;
+    for (const [key, locked] of Object.entries(get().cookieLocks)) {
+      if (storeId && locked.storeId && locked.storeId !== storeId) continue;
+      const current = get().cookies.find((cookie) => getCookieIdentityKey(cookie) === key);
+      if (lockBroken(locked, current) && (await restoreLock(key, locked))) restored += 1;
+    }
+    if (restored) {
+      await refreshCookies();
+      notify(
+        `Restored ${restored} locked cookie${restored === 1 ? '' : 's'} that changed while Crumble was closed.`
+      );
+    }
+  }
+
   // ── quick toggles ──────────────────────────────────────────
 
   /** Flips an on/off cookie value in place. Undoable, with Reload page. */
@@ -1125,6 +1293,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   const safe = {
     refreshTab: guard(refreshTab),
+    enforceLocks: guard(enforceLocks),
+    restoreLocksAtStart: guard(restoreLocksAtStart),
     refreshCookies: guard(refreshCookies),
     refreshAccess: guard(refreshAccess),
     afterAccessChange: guard(afterAccessChange),
@@ -1169,6 +1339,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     clearTimeline,
     markTimelineSeen,
     toggleCookieFlag: guard(toggleCookieFlag),
+    toggleCookieLock,
     toggleStorageFlag: guard(toggleStorageFlag),
     startRecording: guard(startRecording),
     stopRecording: guard(stopRecording),

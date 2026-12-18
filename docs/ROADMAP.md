@@ -134,13 +134,22 @@ Shipped: pinned cookies and storage keys with on/off values appear as switches i
 - New `--g-knob` token keeps the knob light in both themes.
 - The e2e test flips the test site's `flag` localStorage key and undoes it in the page.
 
-### M9. Lock a value 🟡
+### M9. Lock a value ✅
 
 Lock a cookie at its current value. While the panel is open, if the site changes or removes it, Crumble restores it and logs it in the timeline. Clear "Locked" marker; unlock from the row or detail. Locks are per cookie identity and persisted, but only enforced while the panel is open (stated in the UI).
 
 Done when: a page script overwriting a locked cookie is reverted within one change event, without loops.
 
-### M10. Reset presets ⬜
+Shipped: a **Lock** button in the cookie detail locks it at its current value. The row shows a **Locked** tag, and the detail has a Lock line with Unlock.
+
+- If the site changes or removes a locked cookie, Crumble writes it back. A toast appears once per burst, and Activity shows both the site's change and "restored by lock".
+- **No fighting:** if the site changes it more than 5 times in 10 seconds, the lock ends, with a notice.
+- **Crumble's own changes move the lock first:** edits and toggles move it to the new value, undo moves it back, and deleting in Crumble ends it.
+- **While closed:** locks are saved and checked again when the panel opens, so changes made while it was closed are restored, with a notice. Expired locks end.
+- PRIVACY.md lists locked values as stored on the device.
+- The e2e test checks that a page overwrite is reverted and settles at exactly two Activity entries.
+
+### M10. Reset presets 🟡
 
 "Fresh visit" (this site's cookies + local + session storage) and "Log out" (session cookies only; no name-based guessing). Preview lists what will go; one undo restores everything.
 
