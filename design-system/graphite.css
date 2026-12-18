@@ -10,8 +10,10 @@
  */
 
 :root {
-  --g-font-sans: 'Geist Variable', 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --g-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --g-font-sans:
+    'Geist Variable', 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --g-font-mono:
+    'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
   --g-radius-xs: 5px;
   --g-radius-sm: 7px;
@@ -74,7 +76,7 @@
     --g-accent: #f97316;
     --g-accent-text: #fb923c;
     --g-danger: #f87171;
-  --g-danger-text: #0d0d0f;
+    --g-danger-text: #0d0d0f;
     --g-danger-text: #0d0d0f;
     --g-good: #4ade80;
     --g-good-bg: #0e1c13;

@@ -5,9 +5,18 @@ import type { Cookie } from '../services/cookies';
 export type CookieKind = 'auth' | 'analytics' | 'pref' | 'device' | 'embed' | 'generic';
 
 const KIND_PATTERNS: Array<[CookieKind, RegExp]> = [
-  ['auth', /(sess|sid\b|^sid|auth|token|login|logged|jwt|csrf|xsrf|remember|user_session|account)/i],
-  ['analytics', /^(_ga|_gid|_gat|_fbp|_fbc|_octo|_hj|_pk_|amp_|ajs_|mp_|_uet|_clck|_clsk|__utm|optimizely|intercom)|analytics|tracking/i],
-  ['pref', /(theme|color|lang|locale|^tz$|timezone|pref|consent|cookieyes|gdpr|ccpa|currency|region|mode)/i],
+  [
+    'auth',
+    /(sess|sid\b|^sid|auth|token|login|logged|jwt|csrf|xsrf|remember|user_session|account)/i
+  ],
+  [
+    'analytics',
+    /^(_ga|_gid|_gat|_fbp|_fbc|_octo|_hj|_pk_|amp_|ajs_|mp_|_uet|_clck|_clsk|__utm|optimizely|intercom)|analytics|tracking/i
+  ],
+  [
+    'pref',
+    /(theme|color|lang|locale|^tz$|timezone|pref|consent|cookieyes|gdpr|ccpa|currency|region|mode)/i
+  ],
   ['device', /(device|cpu|bucket|fingerprint|visitor|uuid|_id$|^id$|machine|client)/i]
 ];
 
@@ -51,9 +60,16 @@ export function shortExpiry(cookie: Cookie, nowMs: number): string {
   if (cookie.session || !cookie.expirationDate) return 'Session';
   const seconds = cookie.expirationDate - nowMs / 1000;
   if (seconds <= 0) return 'Expired';
-  const short: Record<string, string> = { year: 'yr', month: 'mo', day: 'd', hour: 'h', minute: 'min' };
+  const short: Record<string, string> = {
+    year: 'yr',
+    month: 'mo',
+    day: 'd',
+    hour: 'h',
+    minute: 'min'
+  };
   // A year minus a few seconds should read "1 yr", not "12 mo".
-  if (seconds >= 350 * 24 * 3600) return `${Math.max(1, Math.round(seconds / (365 * 24 * 3600)))} yr`;
+  if (seconds >= 350 * 24 * 3600)
+    return `${Math.max(1, Math.round(seconds / (365 * 24 * 3600)))} yr`;
   for (const [unit, size] of UNITS) {
     if (seconds >= size) return `${Math.floor(seconds / size)} ${short[unit]}`;
   }
@@ -103,10 +119,14 @@ export function cookieCopyFormats(cookie: Cookie): CopyFormat[] {
   const attrs = [
     `Domain=${cookie.hostOnly ? host : cookie.domain}`,
     `Path=${cookie.path}`,
-    cookie.expirationDate && !cookie.session ? `Expires=${new Date(cookie.expirationDate * 1000).toUTCString()}` : null,
+    cookie.expirationDate && !cookie.session
+      ? `Expires=${new Date(cookie.expirationDate * 1000).toUTCString()}`
+      : null,
     cookie.secure ? 'Secure' : null,
     cookie.httpOnly ? 'HttpOnly' : null,
-    cookie.sameSite && cookie.sameSite !== 'unspecified' ? `SameSite=${formatSameSite(cookie.sameSite)}` : null,
+    cookie.sameSite && cookie.sameSite !== 'unspecified'
+      ? `SameSite=${formatSameSite(cookie.sameSite)}`
+      : null,
     getCookiePartitionSite(cookie) ? 'Partitioned' : null
   ].filter(Boolean);
   const scheme = cookie.secure ? 'https' : 'http';
@@ -114,7 +134,10 @@ export function cookieCopyFormats(cookie: Cookie): CopyFormat[] {
     { label: 'name=value', text: pair },
     { label: 'Header', text: `Cookie: ${pair}` },
     { label: 'Set-Cookie', text: `Set-Cookie: ${[pair, ...attrs].join('; ')}` },
-    { label: 'cURL', text: `curl -b ${shellQuote(pair)} ${shellQuote(`${scheme}://${host}${cookie.path}`)}` },
+    {
+      label: 'cURL',
+      text: `curl -b ${shellQuote(pair)} ${shellQuote(`${scheme}://${host}${cookie.path}`)}`
+    },
     { label: 'JSON', text: JSON.stringify(cookie, null, 2) }
   ];
 }

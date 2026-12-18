@@ -100,7 +100,9 @@ button:disabled {
   border-radius: 8px;
   background: transparent;
   color: var(--g-text-sub);
-  transition: background var(--g-motion-fast), color var(--g-motion-fast);
+  transition:
+    background var(--g-motion-fast),
+    color var(--g-motion-fast);
 }
 
 .p-icon-btn:hover:not(:disabled) {
@@ -130,7 +132,9 @@ button:disabled {
   background: var(--g-sunken);
   border: 1px solid var(--g-border);
   color: var(--g-text-faint);
-  transition: border-color var(--g-motion-fast), background var(--g-motion-fast);
+  transition:
+    border-color var(--g-motion-fast),
+    background var(--g-motion-fast);
 }
 
 .p-search:focus-within {
@@ -188,7 +192,9 @@ button:disabled {
   background: transparent;
   color: var(--g-text-sub);
   font: 500 12.5px/1 var(--g-font-sans);
-  transition: background var(--g-motion-fast), color var(--g-motion-fast);
+  transition:
+    background var(--g-motion-fast),
+    color var(--g-motion-fast);
 }
 
 .p-segment > button:hover {
@@ -198,7 +204,9 @@ button:disabled {
 .p-segment > button.is-on {
   background: var(--g-bg);
   color: var(--g-text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--g-border);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 0 0 1px var(--g-border);
 }
 
 .p-segment.is-small {
@@ -564,7 +572,9 @@ kbd + kbd,
   gap: 6px;
   white-space: nowrap;
   font: 500 12.5px/1 var(--g-font-sans);
-  transition: background var(--g-motion-fast), opacity var(--g-motion-fast);
+  transition:
+    background var(--g-motion-fast),
+    opacity var(--g-motion-fast);
 }
 
 .p-btn:hover:not(:disabled) {
@@ -887,7 +897,9 @@ kbd + kbd,
   background: var(--g-bg);
   color: var(--g-text);
   font-size: 13px;
-  transition: border-color var(--g-motion-fast), box-shadow var(--g-motion-fast);
+  transition:
+    border-color var(--g-motion-fast),
+    box-shadow var(--g-motion-fast);
 }
 
 .p-input:focus {

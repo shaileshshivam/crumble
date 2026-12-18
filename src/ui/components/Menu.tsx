@@ -7,7 +7,10 @@ export function Menu() {
   const controller = useController();
   const store = useAppStore();
   const state = useAppState((s) => s);
-  const commands = useMemo(() => buildCommands(state, controller).filter((command) => command.inMenu), [state, controller]);
+  const commands = useMemo(
+    () => buildCommands(state, controller).filter((command) => command.inMenu),
+    [state, controller]
+  );
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,7 +33,8 @@ export function Menu() {
     const index = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const next = items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
+      const next =
+        items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
       next?.focus();
     } else if (event.key === 'Escape') {
       event.stopPropagation();
@@ -40,7 +44,13 @@ export function Menu() {
   };
 
   return (
-    <div className="p-pop p-menu" role="menu" aria-label="More actions" ref={ref} onKeyDown={onKeyDown}>
+    <div
+      className="p-pop p-menu"
+      role="menu"
+      aria-label="More actions"
+      ref={ref}
+      onKeyDown={onKeyDown}
+    >
       {commands.map((command, index) => {
         const separator = index > 0 && commands[index - 1]!.section !== command.section;
         return (
@@ -68,7 +78,10 @@ export function CommandPalette() {
   const state = useAppState((s) => s);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const commands = useMemo(() => filterCommands(buildCommands(state, controller), query), [state, controller, query]);
+  const commands = useMemo(
+    () => filterCommands(buildCommands(state, controller), query),
+    [state, controller, query]
+  );
   const current = Math.min(active, Math.max(0, commands.length - 1));
 
   const run = (command: Command | undefined) => {
@@ -78,7 +91,10 @@ export function CommandPalette() {
   };
 
   return (
-    <div className="p-scrim" onPointerDown={(event) => event.target === event.currentTarget && controller.close()}>
+    <div
+      className="p-scrim"
+      onPointerDown={(event) => event.target === event.currentTarget && controller.close()}
+    >
       <div className="p-pop p-palette" role="dialog" aria-modal="true" aria-label="Command palette">
         <input
           autoFocus
@@ -111,7 +127,9 @@ export function CommandPalette() {
           }}
         />
         <div className="p-palette-list" role="listbox" id="palette-list">
-          {commands.length === 0 ? <div className="p-palette-empty">No matching command</div> : null}
+          {commands.length === 0 ? (
+            <div className="p-palette-empty">No matching command</div>
+          ) : null}
           {commands.map((command, index) => (
             <div
               key={command.id}

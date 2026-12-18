@@ -1,10 +1,15 @@
 import { createStore } from '../core/store';
 import { copyText } from '../lib/clipboard';
 import { createCookieService } from '../services/cookies';
-import { createPageStorageService, type ScriptingApi } from '../services/page-storage';
+import { createPageStorageService } from '../services/page-storage';
 import { createPermissionService } from '../services/permissions';
 import { createPersistence, migrateLegacy } from '../services/persistence';
-import { createStoreIdResolver, createTabService } from '../services/tabs';
+import {
+  createPinnedTabService,
+  createStoreIdResolver,
+  createTabService,
+  pinnedTabIdFrom
+} from '../services/tabs';
 import { createInitialState } from '../state/app-state';
 import { createAppController, type Services } from '../state/controller';
 
@@ -49,10 +54,15 @@ export async function downloadJson(filename: string, data: unknown): Promise<boo
 
 export function createChromeServices(): Services {
   const cookies = createCookieService(chrome.cookies);
+  const resolveStoreId = createStoreIdResolver(() => chrome.cookies.getAllCookieStores());
+  const pinnedTabId = pinnedTabIdFrom(location.search);
   return {
     cookies,
-    tabs: createTabService(chrome.tabs, chrome.windows, createStoreIdResolver(() => chrome.cookies.getAllCookieStores())),
-    pageStorage: createPageStorageService(chrome.scripting as unknown as ScriptingApi),
+    tabs:
+      pinnedTabId === null
+        ? createTabService(chrome.tabs, chrome.windows, resolveStoreId)
+        : createPinnedTabService(pinnedTabId, chrome.tabs, resolveStoreId),
+    pageStorage: createPageStorageService(chrome.scripting),
     persistence: createPersistence(chrome.storage.local, chrome.storage.session ?? null),
     permissions: createPermissionService(chrome.permissions),
     download: downloadJson,
@@ -63,9 +73,11 @@ export function createChromeServices(): Services {
 /** Builds the store and controller, migrating old data first. */
 export async function createApp(services: Services = createChromeServices()) {
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-    await migrateLegacy(localStorage, chrome.storage.local, chrome.storage.session ?? null).catch((error) => {
-      console.warn('Crumble: could not migrate saved data.', error);
-    });
+    await migrateLegacy(localStorage, chrome.storage.local, chrome.storage.session ?? null).catch(
+      (error) => {
+        console.warn('Crumble: could not migrate saved data.', error);
+      }
+    );
   }
   const store = createStore(createInitialState());
   const controller = createAppController(store, services);

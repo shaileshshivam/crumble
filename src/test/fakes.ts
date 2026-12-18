@@ -29,17 +29,26 @@ export function makeCookie(partial: Partial<Cookie> & { name: string; domain: st
   } as Cookie;
 }
 
-export function createFakeCookies(initial: Cookie[] = [], options: { partitionSupport?: boolean } = {}) {
+export function createFakeCookies(
+  initial: Cookie[] = [],
+  options: { partitionSupport?: boolean } = {}
+) {
   const jar = new Map<string, Cookie>();
   initial.forEach((cookie) => jar.set(getCookieIdentityKey(cookie), cookie));
   const listeners = new Set<Listener>();
-  const calls = { set: [] as chrome.cookies.SetDetails[], remove: [] as chrome.cookies.CookieDetails[] };
+  const calls = {
+    set: [] as chrome.cookies.SetDetails[],
+    remove: [] as chrome.cookies.CookieDetails[]
+  };
   let rejectNextSet = false;
-  const emit = (info: chrome.cookies.CookieChangeInfo) => listeners.forEach((listener) => listener(info));
+  const emit = (info: chrome.cookies.CookieChangeInfo) =>
+    listeners.forEach((listener) => listener(info));
 
   const api: CookiesApi = {
     async getAll(details) {
-      const all = [...jar.values()].filter((cookie) => !details.storeId || cookie.storeId === details.storeId);
+      const all = [...jar.values()].filter(
+        (cookie) => !details.storeId || cookie.storeId === details.storeId
+      );
       if ('partitionKey' in details) {
         if (options.partitionSupport === false) throw new Error('partitionKey unsupported');
         return all.filter((cookie) => cookie.partitionKey);
@@ -57,19 +66,30 @@ export function createFakeCookies(initial: Cookie[] = [], options: { partitionSu
       const cookie = makeCookie({
         name: details.name ?? '',
         value: details.value ?? '',
-        domain: hostOnly ? host : details.domain!.startsWith('.') ? details.domain! : `.${details.domain}`,
+        domain: hostOnly
+          ? host
+          : details.domain!.startsWith('.')
+            ? details.domain!
+            : `.${details.domain}`,
         path: details.path ?? '/',
         secure: Boolean(details.secure),
         httpOnly: Boolean(details.httpOnly),
         sameSite: (details.sameSite ?? 'unspecified') as chrome.cookies.SameSiteStatus,
         hostOnly,
         storeId: details.storeId ?? '0',
-        ...(details.expirationDate !== undefined ? { expirationDate: details.expirationDate, session: false } : { session: true }),
+        ...(details.expirationDate !== undefined
+          ? { expirationDate: details.expirationDate, session: false }
+          : { session: true }),
         ...(details.partitionKey ? { partitionKey: details.partitionKey } : {})
       });
       const key = getCookieIdentityKey(cookie);
       const previous = jar.get(key);
-      if (previous) emit({ removed: true, cookie: previous, cause: 'overwrite' } as chrome.cookies.CookieChangeInfo);
+      if (previous)
+        emit({
+          removed: true,
+          cookie: previous,
+          cause: 'overwrite'
+        } as chrome.cookies.CookieChangeInfo);
       jar.set(key, cookie);
       emit({ removed: false, cookie, cause: 'explicit' } as chrome.cookies.CookieChangeInfo);
       return cookie;
@@ -89,7 +109,11 @@ export function createFakeCookies(initial: Cookie[] = [], options: { partitionSu
       );
       if (!match) return null;
       jar.delete(match[0]);
-      emit({ removed: true, cookie: match[1], cause: 'explicit' } as chrome.cookies.CookieChangeInfo);
+      emit({
+        removed: true,
+        cookie: match[1],
+        cause: 'explicit'
+      } as chrome.cookies.CookieChangeInfo);
       return details;
     },
     async getAllCookieStores() {
@@ -118,8 +142,16 @@ export function createFakeCookies(initial: Cookie[] = [], options: { partitionSu
 }
 
 /** Runs the injected storage function against in-memory per-frame stores. */
-export function createFakeScripting(frames: Record<number, { origin: string; local?: StorageEntry[]; session?: StorageEntry[]; error?: string }>) {
-  const stores = new Map<number, { origin: string; local: Map<string, string>; session: Map<string, string>; error?: string }>();
+export function createFakeScripting(
+  frames: Record<
+    number,
+    { origin: string; local?: StorageEntry[]; session?: StorageEntry[]; error?: string }
+  >
+) {
+  const stores = new Map<
+    number,
+    { origin: string; local: Map<string, string>; session: Map<string, string>; error?: string }
+  >();
   for (const [id, frame] of Object.entries(frames)) {
     stores.set(Number(id), {
       origin: frame.origin,
@@ -135,14 +167,29 @@ export function createFakeScripting(frames: Record<number, { origin: string; loc
       if (failWith) throw new Error(failWith);
       const target = injection.target;
       const ids = target.frameIds ?? (target.allFrames ? [...stores.keys()] : [0]);
-      const [operation] = (injection as { args?: unknown[] }).args as [Parameters<typeof import('../services/page-storage').pageStorageOperation>[0]];
+      const [operation] = (injection as { args?: unknown[] }).args as [
+        Parameters<typeof import('../services/page-storage').pageStorageOperation>[0]
+      ];
       return ids.map((frameId) => {
         const store = stores.get(frameId)!;
-        if (store.error) return { frameId, documentId: '', result: { ok: false, origin: store.origin, error: store.error } };
+        if (store.error)
+          return {
+            frameId,
+            documentId: '',
+            result: { ok: false, origin: store.origin, error: store.error }
+          };
         const map = operation.area === 'sessionStorage' ? store.session : store.local;
         switch (operation.op) {
           case 'read':
-            return { frameId, documentId: '', result: { ok: true, origin: store.origin, entries: [...map].map(([key, value]) => ({ key, value })) } };
+            return {
+              frameId,
+              documentId: '',
+              result: {
+                ok: true,
+                origin: store.origin,
+                entries: [...map].map(([key, value]) => ({ key, value }))
+              }
+            };
           case 'set':
             map.set(operation.key, operation.value);
             break;
@@ -166,12 +213,16 @@ export function createFakeScripting(frames: Record<number, { origin: string; loc
   };
 }
 
-export function createMemoryArea(initial: Record<string, unknown> = {}): StorageAreaApi & { data: Record<string, unknown> } {
+export function createMemoryArea(
+  initial: Record<string, unknown> = {}
+): StorageAreaApi & { data: Record<string, unknown> } {
   const data: Record<string, unknown> = structuredClone(initial);
   return {
     data,
     async get(keys) {
-      return Object.fromEntries(keys.filter((key) => key in data).map((key) => [key, structuredClone(data[key])]));
+      return Object.fromEntries(
+        keys.filter((key) => key in data).map((key) => [key, structuredClone(data[key])])
+      );
     },
     async set(items) {
       Object.assign(data, structuredClone(items));
@@ -183,21 +234,34 @@ export function createMemoryArea(initial: Record<string, unknown> = {}): Storage
 }
 
 export function createFakeTabs(tab: Partial<chrome.tabs.Tab> = {}) {
-  let current = { id: 1, url: 'https://app.example.com/home', active: true, incognito: false, ...tab } as chrome.tabs.Tab;
+  let current = {
+    id: 1,
+    url: 'https://app.example.com/home',
+    active: true,
+    incognito: false,
+    ...tab
+  } as chrome.tabs.Tab;
   const activated = new Set<(info: chrome.tabs.OnActivatedInfo) => void>();
-  const updated = new Set<(id: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void>();
+  const updated = new Set<
+    (id: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void
+  >();
   const api: TabsApi = {
     async query() {
       return [current];
     },
-    onActivated: { addListener: (cb) => activated.add(cb), removeListener: (cb) => activated.delete(cb) },
+    onActivated: {
+      addListener: (cb) => activated.add(cb),
+      removeListener: (cb) => activated.delete(cb)
+    },
     onUpdated: { addListener: (cb) => updated.add(cb), removeListener: (cb) => updated.delete(cb) }
   };
   return {
     api,
     navigate(url: string) {
       current = { ...current, url };
-      updated.forEach((cb) => cb(current.id!, { status: 'complete', url } as chrome.tabs.OnUpdatedInfo, current));
+      updated.forEach((cb) =>
+        cb(current.id!, { status: 'complete', url } as chrome.tabs.OnUpdatedInfo, current)
+      );
     },
     activate(next: Partial<chrome.tabs.Tab>) {
       current = { ...current, ...next };
@@ -210,7 +274,10 @@ export function createFakeTabs(tab: Partial<chrome.tabs.Tab> = {}) {
 export const immediate = (flush: () => void) => flush();
 
 /** chrome.permissions with a mutable grant list. */
-export function createFakePermissions(initial: string[] = [], options: { userAccepts?: boolean } = {}) {
+export function createFakePermissions(
+  initial: string[] = [],
+  options: { userAccepts?: boolean } = {}
+) {
   const granted = new Set(initial);
   const listeners = new Set<() => void>();
   const matches = (pattern: string) => granted.has('<all_urls>') || granted.has(pattern);
@@ -227,8 +294,14 @@ export function createFakePermissions(initial: string[] = [], options: { userAcc
         listeners.forEach((listener) => listener());
         return true;
       },
-      onAdded: { addListener: (cb: () => void) => listeners.add(cb), removeListener: (cb: () => void) => listeners.delete(cb) },
-      onRemoved: { addListener: (cb: () => void) => listeners.add(cb), removeListener: (cb: () => void) => listeners.delete(cb) }
+      onAdded: {
+        addListener: (cb: () => void) => listeners.add(cb),
+        removeListener: (cb: () => void) => listeners.delete(cb)
+      },
+      onRemoved: {
+        addListener: (cb: () => void) => listeners.add(cb),
+        removeListener: (cb: () => void) => listeners.delete(cb)
+      }
     }
   };
 }

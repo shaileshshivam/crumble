@@ -27,11 +27,17 @@ export function Toast() {
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
         >
-          {notice.tone === 'success' && !notice.undoId ? <CheckIcon size={13} className="p-toast-check" /> : null}
+          {notice.tone === 'success' && !notice.undoId ? (
+            <CheckIcon size={13} className="p-toast-check" />
+          ) : null}
           {notice.tone === 'error' ? <WarnIcon size={14} /> : null}
           <span className="p-toast-text">{notice.text}</span>
           {notice.undoId ? (
-            <button type="button" className="p-toast-btn" onClick={() => void controller.undo(notice.undoId)}>
+            <button
+              type="button"
+              className="p-toast-btn"
+              onClick={() => void controller.undo(notice.undoId)}
+            >
               Undo <span className="p-toast-kbd">⌘Z</span>
             </button>
           ) : null}
@@ -41,7 +47,15 @@ export function Toast() {
   );
 }
 
-export function EmptyState({ title, text, action }: { title: string; text: string; action?: { label: string; run(): void } | undefined }) {
+export function EmptyState({
+  title,
+  text,
+  action
+}: {
+  title: string;
+  text: string;
+  action?: { label: string; run(): void } | undefined;
+}) {
   return (
     <div className="p-empty">
       <p className="p-empty-title">{title}</p>
@@ -71,10 +85,20 @@ export function ListSkeleton() {
   );
 }
 
-export function ErrorState({ text, onRetry, onGrant }: { text: string; onRetry?: () => void; onGrant?: (() => void) | undefined }) {
+export function ErrorState({
+  text,
+  onRetry,
+  onGrant
+}: {
+  text: string;
+  onRetry?: () => void;
+  onGrant?: (() => void) | undefined;
+}) {
   return (
     <div className="p-empty">
-      <span className="p-empty-icon">{onGrant ? <LockIcon size={20} /> : <WarnIcon size={20} />}</span>
+      <span className="p-empty-icon">
+        {onGrant ? <LockIcon size={20} /> : <WarnIcon size={20} />}
+      </span>
       <p className="p-empty-text">{text}</p>
       <div className="p-empty-actions">
         {onGrant ? (
@@ -104,13 +128,22 @@ export function FrameNote() {
       <ul>
         {frames.map((frame) => (
           <li key={frame.frameId}>
-            <span className="p-mono">{frame.origin === 'null' ? 'sandboxed frame' : frame.origin}</span>
-            <span className="p-faint">{frame.error ? 'not accessible' : `${frame.entries.length} keys`}</span>
+            <span className="p-mono">
+              {frame.origin === 'null' ? 'sandboxed frame' : frame.origin}
+            </span>
+            <span className="p-faint">
+              {frame.error ? 'not accessible' : `${frame.entries.length} keys`}
+            </span>
             {!frame.error ? (
               <button
                 type="button"
                 className="p-link-btn"
-                onClick={() => controller.copy(JSON.stringify(frame.entries, null, 2), `${frame.entries.length} keys from ${frame.origin}`)}
+                onClick={() =>
+                  controller.copy(
+                    JSON.stringify(frame.entries, null, 2),
+                    `${frame.entries.length} keys from ${frame.origin}`
+                  )
+                }
               >
                 Copy
               </button>
@@ -140,12 +173,23 @@ export function AccessBanner() {
         <LockIcon size={15} />
         <div className="p-access-text">
           <strong>Allow Crumble to read {tab.domain}?</strong>
-          <span>Needed to see its {scope === 'cookies' ? 'cookies' : 'storage'}. You can change this any time in Chrome.</span>
+          <span>
+            Needed to see its {scope === 'cookies' ? 'cookies' : 'storage'}. You can change this any
+            time in Chrome.
+          </span>
           <div className="p-access-actions">
-            <button type="button" className="p-btn is-primary is-small" onClick={() => void controller.requestAccess('site')}>
+            <button
+              type="button"
+              className="p-btn is-primary is-small"
+              onClick={() => void controller.requestAccess('site')}
+            >
               Allow on this site
             </button>
-            <button type="button" className="p-btn is-small" onClick={() => void controller.requestAccess('all')}>
+            <button
+              type="button"
+              className="p-btn is-small"
+              onClick={() => void controller.requestAccess('all')}
+            >
               All sites
             </button>
           </div>
@@ -158,7 +202,11 @@ export function AccessBanner() {
     return (
       <div className="p-access is-compact">
         <span>Showing only sites you’ve allowed.</span>
-        <button type="button" className="p-link-btn" onClick={() => void controller.requestAccess('all')}>
+        <button
+          type="button"
+          className="p-link-btn"
+          onClick={() => void controller.requestAccess('all')}
+        >
           Allow all sites
         </button>
       </div>

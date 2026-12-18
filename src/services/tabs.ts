@@ -15,16 +15,26 @@ export interface ActiveTab {
 
 export interface TabsApi {
   query(query: chrome.tabs.QueryInfo): Promise<chrome.tabs.Tab[]>;
-  onActivated: { addListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void; removeListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void };
+  onActivated: {
+    addListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void;
+    removeListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void;
+  };
   onUpdated: {
-    addListener(cb: (tabId: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void): void;
-    removeListener(cb: (tabId: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void): void;
+    addListener(
+      cb: (tabId: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void
+    ): void;
+    removeListener(
+      cb: (tabId: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void
+    ): void;
   };
 }
 
 export interface WindowsApi {
   WINDOW_ID_NONE: number;
-  onFocusChanged: { addListener(cb: (windowId: number) => void): void; removeListener(cb: (windowId: number) => void): void };
+  onFocusChanged: {
+    addListener(cb: (windowId: number) => void): void;
+    removeListener(cb: (windowId: number) => void): void;
+  };
 }
 
 export interface TabService {
@@ -33,7 +43,10 @@ export interface TabService {
   onActiveTabChanged(listener: () => void): () => void;
 }
 
-export function describeTab(tab: chrome.tabs.Tab | null, cookieStoreId: string | null = null): ActiveTab {
+export function describeTab(
+  tab: chrome.tabs.Tab | null,
+  cookieStoreId: string | null = null
+): ActiveTab {
   const { domain, tabUrl } = parseCurrentDomainContext(tab);
   let origin = '';
   try {
@@ -97,4 +110,39 @@ export function createStoreIdResolver(getStores: () => Promise<chrome.cookies.Co
       return null;
     }
   };
+}
+
+/**
+ * A tab service fixed to one tab (`index.html?tab=<id>`): for opening the
+ * panel in a full tab next to the page it inspects, and for end-to-end tests.
+ */
+export function createPinnedTabService(
+  tabId: number,
+  tabs: TabsApi & { get(tabId: number): Promise<chrome.tabs.Tab> },
+  resolveStoreId: (tab: chrome.tabs.Tab) => Promise<string | null> = async () => null
+): TabService {
+  return {
+    async getActiveTab() {
+      try {
+        const tab = await tabs.get(tabId);
+        return describeTab(tab, await resolveStoreId(tab));
+      } catch {
+        return describeTab(null);
+      }
+    },
+    onActiveTabChanged(listener) {
+      const onUpdated = (id: number, info: chrome.tabs.OnUpdatedInfo) => {
+        if (id === tabId && (info.status === 'complete' || typeof info.url === 'string'))
+          listener();
+      };
+      tabs.onUpdated.addListener(onUpdated);
+      return () => tabs.onUpdated.removeListener(onUpdated);
+    }
+  };
+}
+
+/** Reads `?tab=<id>` from the panel URL. */
+export function pinnedTabIdFrom(search: string): number | null {
+  const value = new URLSearchParams(search).get('tab');
+  return value && /^\d+$/.test(value) ? Number(value) : null;
 }

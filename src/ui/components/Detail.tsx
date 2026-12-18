@@ -1,11 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatSameSite, getCookiePartitionSite, isCookiePinned } from '../../../app/cookie-data.js';
+import {
+  formatSameSite,
+  getCookiePartitionSite,
+  isCookiePinned
+} from '../../../app/cookie-data.js';
 import { evaluateCookiePolicies } from '../../../app/policy-checks.js';
 import { CopyButton } from '../../components/value/CopyButton';
-import { CheckIcon, BackIcon, OkIcon, PinIcon, TrashIcon, WarnIcon } from '../../components/value/icons';
+import {
+  CheckIcon,
+  BackIcon,
+  OkIcon,
+  PinIcon,
+  TrashIcon,
+  WarnIcon
+} from '../../components/value/icons';
 import { ValueViewer } from '../../components/value/ValueViewer';
 import { copyText } from '../../lib/clipboard';
-import { selectSelectedCookie, selectSelectedStorageEntry, storagePinKey } from '../../state/selectors';
+import {
+  selectSelectedCookie,
+  selectSelectedStorageEntry,
+  storagePinKey
+} from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
 import {
@@ -21,7 +36,19 @@ import {
   type CopyFormat
 } from '../format';
 
-function Sheet({ backLabel, onBack, actions, footer, children }: { backLabel: string; onBack(): void; actions?: ReactNode; footer: ReactNode; children: ReactNode }) {
+function Sheet({
+  backLabel,
+  onBack,
+  actions,
+  footer,
+  children
+}: {
+  backLabel: string;
+  onBack(): void;
+  actions?: ReactNode;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Move focus into the sheet for keyboard and screen-reader users.
@@ -73,12 +100,34 @@ function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: 
   );
 }
 
-function Prop({ label, value, copy, mono, onCopied }: { label: string; value: ReactNode; copy?: string | undefined; mono?: boolean; onCopied(label: string): void }) {
+function Prop({
+  label,
+  value,
+  copy,
+  mono,
+  onCopied
+}: {
+  label: string;
+  value: ReactNode;
+  copy?: string | undefined;
+  mono?: boolean;
+  onCopied(label: string): void;
+}) {
   return (
     <div className="p-prop">
       <span className="p-prop-k">{label}</span>
       <span className={`p-prop-v${mono ? ' is-mono' : ''}`}>{value}</span>
-      {copy ? <CopyButton size="sm" className="p-prop-copy" text={copy} label={`Copy ${label.toLowerCase()}`} onCopied={onCopied} /> : <span className="p-prop-copy-gap" />}
+      {copy ? (
+        <CopyButton
+          size="sm"
+          className="p-prop-copy"
+          text={copy}
+          label={`Copy ${label.toLowerCase()}`}
+          onCopied={onCopied}
+        />
+      ) : (
+        <span className="p-prop-copy-gap" />
+      )}
     </div>
   );
 }
@@ -110,7 +159,8 @@ export function CookieDetail() {
   const shown = cookie ?? lastSeen;
   if (!shown) return null;
 
-  const onCopied = (label: string) => controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
+  const onCopied = (label: string) =>
+    controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
   const pinned = isCookiePinned(pins, shown);
   const host = hostOf(shown);
   const partition = getCookiePartitionSite(shown);
@@ -137,10 +187,19 @@ export function CookieDetail() {
       }
       footer={
         <>
-          <button type="button" className="p-btn is-primary is-grow" onClick={async () => (await copyText(shown.value)) && onCopied('Copied value')}>
+          <button
+            type="button"
+            className="p-btn is-primary is-grow"
+            onClick={async () => (await copyText(shown.value)) && onCopied('Copied value')}
+          >
             Copy value
           </button>
-          <button type="button" className="p-btn" disabled={gone} onClick={() => controller.open({ kind: 'cookie-editor', cookie: shown })}>
+          <button
+            type="button"
+            className="p-btn"
+            disabled={gone}
+            onClick={() => controller.open({ kind: 'cookie-editor', cookie: shown })}
+          >
             Edit
           </button>
           <button
@@ -167,9 +226,15 @@ export function CookieDetail() {
           <h2 className="p-title">{shown.name}</h2>
           <CopyButton text={shown.name} label="Copy name" onCopied={onCopied} />
         </div>
-        <p className="p-subline">{partition ? `Set by ${host}, embedded on ${partition.replace(/^https?:\/\//, '')}` : `${host} · path ${shown.path}`}</p>
+        <p className="p-subline">
+          {partition
+            ? `Set by ${host}, embedded on ${partition.replace(/^https?:\/\//, '')}`
+            : `${host} · path ${shown.path}`}
+        </p>
         <div className="p-badges">
-          <span className="p-tag">{expiresMs ? `Expires ${relativeTime(expiresMs, now)}` : 'Session'}</span>
+          <span className="p-tag">
+            {expiresMs ? `Expires ${relativeTime(expiresMs, now)}` : 'Session'}
+          </span>
           {shown.secure ? <span className="p-tag">Secure</span> : null}
           {shown.httpOnly ? <span className="p-tag">HttpOnly</span> : null}
           <span className="p-tag">{shown.hostOnly ? 'Host-only' : 'Subdomains'}</span>
@@ -184,7 +249,9 @@ export function CookieDetail() {
         <div className="p-banner is-warn">
           <WarnIcon size={15} />
           <div>
-            <strong>{issues.length === 1 ? 'One suggestion.' : `${issues.length} suggestions.`}</strong>
+            <strong>
+              {issues.length === 1 ? 'One suggestion.' : `${issues.length} suggestions.`}
+            </strong>
             <ul className="p-issues">
               {issues.map((issue) => (
                 <li key={issue.code}>{explainIssue(issue.code)}</li>
@@ -196,27 +263,50 @@ export function CookieDetail() {
         <div className="p-banner is-good">
           <OkIcon size={15} />
           <span>
-            <strong>Looks healthy.</strong> {shown.httpOnly ? 'Secure, HttpOnly and SameSite are set.' : 'Secure and SameSite are set.'}
+            <strong>Looks healthy.</strong>{' '}
+            {shown.httpOnly
+              ? 'Secure, HttpOnly and SameSite are set.'
+              : 'Secure and SameSite are set.'}
           </span>
         </div>
       )}
 
       <div className="p-props">
         <Prop label="Domain" value={shown.domain} copy={shown.domain} mono onCopied={onCopied} />
-        <Prop label="Sent to" value={shown.hostOnly ? `${host} only` : `${host} and all subdomains`} onCopied={onCopied} />
+        <Prop
+          label="Sent to"
+          value={shown.hostOnly ? `${host} only` : `${host} and all subdomains`}
+          onCopied={onCopied}
+        />
         <Prop label="Path" value={shown.path} copy={shown.path} mono onCopied={onCopied} />
         <Prop
           label="Expires"
-          value={expiresMs ? `${longDate(expiresMs)} · ${relativeTime(expiresMs, now)}` : 'When the browser closes'}
+          value={
+            expiresMs
+              ? `${longDate(expiresMs)} · ${relativeTime(expiresMs, now)}`
+              : 'When the browser closes'
+          }
           copy={expiresMs ? new Date(expiresMs).toISOString() : undefined}
           onCopied={onCopied}
         />
         <Prop label="SameSite" value={formatSameSite(shown.sameSite)} onCopied={onCopied} />
         <Prop label="Secure" value={shown.secure ? 'Yes, HTTPS only' : 'No'} onCopied={onCopied} />
-        <Prop label="HttpOnly" value={shown.httpOnly ? 'Yes, hidden from page scripts' : 'No, page scripts can read it'} onCopied={onCopied} />
-        {partition ? <Prop label="Partition" value={partition} copy={partition} mono onCopied={onCopied} /> : null}
-        <Prop label="Size" value={formatBytes(byteSize(shown.name + shown.value))} onCopied={onCopied} />
-        {shown.storeId && shown.storeId !== '0' ? <Prop label="Store" value={shown.storeId} onCopied={onCopied} /> : null}
+        <Prop
+          label="HttpOnly"
+          value={shown.httpOnly ? 'Yes, hidden from page scripts' : 'No, page scripts can read it'}
+          onCopied={onCopied}
+        />
+        {partition ? (
+          <Prop label="Partition" value={partition} copy={partition} mono onCopied={onCopied} />
+        ) : null}
+        <Prop
+          label="Size"
+          value={formatBytes(byteSize(shown.name + shown.value))}
+          onCopied={onCopied}
+        />
+        {shown.storeId && shown.storeId !== '0' ? (
+          <Prop label="Store" value={shown.storeId} onCopied={onCopied} />
+        ) : null}
       </div>
     </Sheet>
   );
@@ -229,7 +319,8 @@ export function StorageDetail() {
   const pins = useAppState((s) => s.storagePins);
   if (!entry || !storage.area) return null;
   const area = storage.area;
-  const onCopied = (label: string) => controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
+  const onCopied = (label: string) =>
+    controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
   const pinned = Boolean(pins[storagePinKey(area, storage.origin, entry.key)]);
 
   return (
@@ -249,10 +340,18 @@ export function StorageDetail() {
       }
       footer={
         <>
-          <button type="button" className="p-btn is-primary is-grow" onClick={async () => (await copyText(entry.value)) && onCopied('Copied value')}>
+          <button
+            type="button"
+            className="p-btn is-primary is-grow"
+            onClick={async () => (await copyText(entry.value)) && onCopied('Copied value')}
+          >
             Copy value
           </button>
-          <button type="button" className="p-btn" onClick={() => controller.open({ kind: 'storage-editor', key: entry.key })}>
+          <button
+            type="button"
+            className="p-btn"
+            onClick={() => controller.open({ kind: 'storage-editor', key: entry.key })}
+          >
             Edit
           </button>
           <button
@@ -286,8 +385,18 @@ export function StorageDetail() {
       </div>
       <div className="p-props">
         <Prop label="Area" value={area} onCopied={onCopied} />
-        <Prop label="Origin" value={storage.origin} copy={storage.origin} mono onCopied={onCopied} />
-        <Prop label="Size" value={formatBytes(byteSize(entry.key + entry.value))} onCopied={onCopied} />
+        <Prop
+          label="Origin"
+          value={storage.origin}
+          copy={storage.origin}
+          mono
+          onCopied={onCopied}
+        />
+        <Prop
+          label="Size"
+          value={formatBytes(byteSize(entry.key + entry.value))}
+          onCopied={onCopied}
+        />
       </div>
     </Sheet>
   );

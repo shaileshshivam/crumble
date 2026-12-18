@@ -1,5 +1,13 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { BrandMark, EyeIcon, EyeOffIcon, MoreIcon, MoonIcon, SearchIcon, SunIcon } from '../../components/value/icons';
+import {
+  BrandMark,
+  EyeIcon,
+  EyeOffIcon,
+  MoreIcon,
+  MoonIcon,
+  SearchIcon,
+  SunIcon
+} from '../../components/value/icons';
 import { selectFilterCounts, selectScopedCookies } from '../../state/selectors';
 import type { CookieFilter, Scope } from '../../state/app-state';
 import { useAppState, useController } from '../app-context';
@@ -64,7 +72,9 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
           ref={inputRef}
           type="search"
           aria-label="Search"
-          placeholder={scope === 'cookies' ? 'Search names, values, domains' : 'Search keys and values'}
+          placeholder={
+            scope === 'cookies' ? 'Search names, values, domains' : 'Search keys and values'
+          }
           value={search}
           onChange={(event) => controller.setSearch(event.target.value)}
           onKeyDown={(event) => {
@@ -78,7 +88,12 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
             }
           }}
         />
-        <button type="button" className="p-kbd-btn" onClick={() => controller.open({ kind: 'palette' })} aria-label="Open command palette">
+        <button
+          type="button"
+          className="p-kbd-btn"
+          onClick={() => controller.open({ kind: 'palette' })}
+          aria-label="Open command palette"
+        >
           ⌘K
         </button>
       </label>
@@ -98,7 +113,11 @@ export function ScopeTabs() {
   const cookieCount = useAppState((s) => selectScopedCookies(s).length);
   const storage = useAppState((s) => s.storage);
   const countFor = (id: Scope) =>
-    id === 'cookies' ? cookieCount : storage.area === id && storage.status === 'ready' ? storage.entries.length : null;
+    id === 'cookies'
+      ? cookieCount
+      : storage.area === id && storage.status === 'ready'
+        ? storage.entries.length
+        : null;
 
   return (
     <div className="p-segment" role="tablist" aria-label="What to show">
@@ -128,7 +147,8 @@ export function SiteBar() {
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
   const origin = useAppState((s) => s.storage.origin);
-  const label = scope !== 'cookies' ? origin || tab.domain : siteMode === 'all' ? 'All sites' : tab.domain;
+  const label =
+    scope !== 'cookies' ? origin || tab.domain : siteMode === 'all' ? 'All sites' : tab.domain;
   const initial = (label.replace(/^https?:\/\/(www\.)?/, '')[0] ?? '?').toUpperCase();
 
   return (
@@ -142,7 +162,11 @@ export function SiteBar() {
       {tab.incognito ? <span className="p-tag">Incognito</span> : null}
       <span className="p-spacer" />
       {scope === 'cookies' && tab.isWebPage ? (
-        <button type="button" className="p-link-btn" onClick={() => controller.setSiteMode(siteMode === 'all' ? 'site' : 'all')}>
+        <button
+          type="button"
+          className="p-link-btn"
+          onClick={() => controller.setSiteMode(siteMode === 'all' ? 'site' : 'all')}
+        >
           {siteMode === 'all' ? 'This site' : 'All sites'}
         </button>
       ) : null}
@@ -171,19 +195,21 @@ export function FilterChips() {
 
   return (
     <div className="p-chips" ref={ref} role="group" aria-label="Filter cookies">
-      {FILTERS.filter(([id]) => id === 'all' || id === filter || counts[id] > 0).map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={filter === id}
-          className={`p-chip${filter === id ? ' is-on' : ''}`}
-          onClick={() => controller.setFilter(id)}
-        >
-          {id === 'issues' ? <span className="p-dot is-warn" aria-hidden="true" /> : null}
-          {label}
-          <span className="p-chip-count">{counts[id]}</span>
-        </button>
-      ))}
+      {FILTERS.filter(([id]) => id === 'all' || id === filter || counts[id] > 0).map(
+        ([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            className={`p-chip${filter === id ? ' is-on' : ''}`}
+            onClick={() => controller.setFilter(id)}
+          >
+            {id === 'issues' ? <span className="p-dot is-warn" aria-hidden="true" /> : null}
+            {label}
+            <span className="p-chip-count">{counts[id]}</span>
+          </button>
+        )
+      )}
     </div>
   );
 }

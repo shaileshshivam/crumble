@@ -8,7 +8,15 @@ import { createPersistence } from '../services/persistence';
 import { createTabService } from '../services/tabs';
 import { createInitialState } from '../state/app-state';
 import { createAppController } from '../state/controller';
-import { createFakeCookies, createFakePermissions, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import {
+  createFakeCookies,
+  createFakePermissions,
+  createFakeScripting,
+  createFakeTabs,
+  createMemoryArea,
+  immediate,
+  makeCookie
+} from '../test/fakes';
 import { createPermissionService } from '../services/permissions';
 import { AppProvider } from './context';
 import { Panel } from './Panel';
@@ -25,7 +33,11 @@ beforeEach(() => {
     configurable: true,
     value: { writeText: async (text: string) => void clipboard.push(text) }
   });
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  }));
 });
 
 afterEach(() => {
@@ -35,8 +47,20 @@ afterEach(() => {
 
 async function renderPanel(options: { granted?: string[] } = {}) {
   const fakeCookies = createFakeCookies([
-    makeCookie({ name: 'auth', domain: 'app.example.com', value: JWT, secure: true, httpOnly: true }),
-    makeCookie({ name: 'theme', domain: '.example.com', value: 'dark', expirationDate: 4_000_000_000, secure: true }),
+    makeCookie({
+      name: 'auth',
+      domain: 'app.example.com',
+      value: JWT,
+      secure: true,
+      httpOnly: true
+    }),
+    makeCookie({
+      name: 'theme',
+      domain: '.example.com',
+      value: 'dark',
+      expirationDate: 4_000_000_000,
+      secure: true
+    }),
     makeCookie({ name: 'elsewhere', domain: 'other.com', value: '1' })
   ]);
   const fakeScripting = createFakeScripting({
@@ -116,7 +140,11 @@ describe('panel', () => {
     const { fakeCookies } = await renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Add cookie' }));
     await act(async () => {
-      fireEvent.click(within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', { name: 'Add cookie' }));
+      fireEvent.click(
+        within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', {
+          name: 'Add cookie'
+        })
+      );
     });
     expect(await screen.findByText('Enter a name.')).toBeTruthy();
 
@@ -127,16 +155,28 @@ describe('panel', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Secure/ }));
     fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'v' } });
     await act(async () => {
-      fireEvent.click(within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', { name: 'Add cookie' }));
+      fireEvent.click(
+        within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', {
+          name: 'Add cookie'
+        })
+      );
     });
-    await waitFor(() => expect(fakeCookies.find('__Host-x')[0]).toMatchObject({ hostOnly: true, secure: true, domain: 'app.example.com' }));
+    await waitFor(() =>
+      expect(fakeCookies.find('__Host-x')[0]).toMatchObject({
+        hostOnly: true,
+        secure: true,
+        domain: 'app.example.com'
+      })
+    );
   });
 
   it('bulk-deletes through the menu with a confirmation', async () => {
     const { fakeCookies } = await renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Delete 2 shown cookies/ }));
-    const dialog = await screen.findByRole('dialog', { name: /Delete 2 cookies on app.example.com/ });
+    const dialog = await screen.findByRole('dialog', {
+      name: /Delete 2 cookies on app.example.com/
+    });
     expect(within(dialog).getByText('auth')).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 2' }));
@@ -172,7 +212,9 @@ describe('panel', () => {
 
   it('updates live when the site sets a cookie', async () => {
     const { fakeCookies } = await renderPanel();
-    act(() => fakeCookies.external(makeCookie({ name: 'fresh', domain: 'app.example.com', value: 'x' })));
+    act(() =>
+      fakeCookies.external(makeCookie({ name: 'fresh', domain: 'app.example.com', value: 'x' }))
+    );
     await waitFor(() => expect(rowNames()).toContain('fresh'));
     expect(document.querySelector('.p-row[data-id*="fresh"] .p-row-flash')).toBeTruthy();
   });
@@ -190,7 +232,11 @@ describe('panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
     fireEvent.change(screen.getByLabelText('JSON to import'), {
-      target: { value: JSON.stringify([{ name: 'imported', value: '1', domain: 'app.example.com', path: '/' }]) }
+      target: {
+        value: JSON.stringify([
+          { name: 'imported', value: '1', domain: 'app.example.com', path: '/' }
+        ])
+      }
     });
     expect(screen.getByText('1 cookies')).toBeTruthy();
     await act(async () => {
@@ -220,5 +266,59 @@ describe('panel', () => {
     expect(permissions.requests).toEqual([['*://*.example.com/*']]);
     await waitFor(() => expect(screen.queryByText(/Allow Crumble to read/)).toBeNull());
     expect(await screen.findByText('Crumble can now read app.example.com.')).toBeTruthy();
+  });
+
+  it('saves, compares, applies and deletes a profile', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profiles…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Profiles' });
+    expect(within(dialog).getByText('No profiles yet.')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Profile name'), {
+      target: { value: 'Logged in' }
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    });
+    expect(await within(dialog).findByText('Logged in')).toBeTruthy();
+    expect(within(dialog).getByText(/2 cookies · 1 storage/)).toBeTruthy();
+
+    // Change the site, then compare and apply.
+    await act(async () => {
+      await fakeCookies.api.remove({ url: 'https://app.example.com/', name: 'auth' });
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Compare' }));
+    });
+    expect(await within(dialog).findByText('missing')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    });
+    await waitFor(() => expect(fakeCookies.find('auth')).toHaveLength(1));
+    expect(await screen.findByText(/Applied “Logged in”/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Profiles…' }));
+    const again = await screen.findByRole('dialog', { name: 'Profiles' });
+    fireEvent.click(within(again).getByRole('button', { name: 'Delete' }));
+    await act(async () => {
+      fireEvent.click(within(again).getByRole('button', { name: 'Confirm delete' }));
+    });
+    expect(await within(again).findByText('No profiles yet.')).toBeTruthy();
+  });
+
+  it('won’t import web storage into cookies', async () => {
+    await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
+    fireEvent.change(screen.getByLabelText('JSON to import'), {
+      target: { value: '[{"key":"a","value":"1"}]' }
+    });
+    expect(screen.getByText(/Switch to Local or Session first/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText('JSON to import'), { target: { value: '{bad' } });
+    expect(screen.getByText(/Not valid JSON/)).toBeTruthy();
   });
 });

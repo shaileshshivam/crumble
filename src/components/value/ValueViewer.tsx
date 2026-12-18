@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { highlightJsonLines } from '../../lib/json-highlight';
-import { decodeValue, describeDecoding, describeRelative, type DecodedValue } from '../../lib/value-decoder';
+import {
+  decodeValue,
+  describeDecoding,
+  describeRelative,
+  type DecodedValue
+} from '../../lib/value-decoder';
 import { CopyButton } from './CopyButton';
 import { ClockIcon, ShieldIcon } from './icons';
 import { ValueTree } from './ValueTree';
@@ -16,7 +21,10 @@ export interface ValueViewerProps {
 
 type ViewId = 'tree' | 'payload' | 'header' | 'text' | 'value' | 'raw';
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short'
+});
 
 /**
  * Shows a cookie or storage value decoded: JWTs split into header, payload
@@ -24,20 +32,28 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', 
  * with their meaning (dates, ids). The raw value is always one click away.
  */
 export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
-  const decoded = useMemo(() => decodeValue(raw, nowMs === undefined ? {} : { nowMs }), [raw, nowMs]);
+  const decoded = useMemo(
+    () => decodeValue(raw, nowMs === undefined ? {} : { nowMs }),
+    [raw, nowMs]
+  );
   const views = useMemo(() => viewsFor(decoded), [decoded]);
   const [chosenView, setView] = useState<ViewId>(views[0]?.id ?? 'raw');
   // Derived, so a new value with different views never shows a stale tab.
-  const view: ViewId = views.some((item) => item.id === chosenView) ? chosenView : views[0]?.id ?? 'raw';
+  const view: ViewId = views.some((item) => item.id === chosenView)
+    ? chosenView
+    : (views[0]?.id ?? 'raw');
   const [expandSignal, setExpandSignal] = useState(0);
   const [message, setMessage] = useState('');
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [fallbackNow] = useState(() => Date.now());
   const now = nowMs ?? fallbackNow;
 
-  useEffect(() => () => {
-    if (messageTimer.current) clearTimeout(messageTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (messageTimer.current) clearTimeout(messageTimer.current);
+    },
+    []
+  );
 
   const announce = (text: string) => {
     setMessage(text);
@@ -53,10 +69,20 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
     <div className="vv">
       <div className="vv-toolbar">
         <div className="vv-chain">
-          {chain ? <span className="vv-tag">{chain}</span> : <span className="vv-tag is-plain">Plain value</span>}
+          {chain ? (
+            <span className="vv-tag">{chain}</span>
+          ) : (
+            <span className="vv-tag is-plain">Plain value</span>
+          )}
           <span className="vv-size">{byteLength(raw)} bytes</span>
         </div>
-        <CopyButton text={currentText} label={copyLabelForView(view)} onCopied={(label) => announce(label.replace('Copy', 'Copied'))} showLabel size="sm" />
+        <CopyButton
+          text={currentText}
+          label={copyLabelForView(view)}
+          onCopied={(label) => announce(label.replace('Copy', 'Copied'))}
+          showLabel
+          size="sm"
+        />
       </div>
 
       {decoded.jwt ? <JwtStatus decoded={decoded} nowMs={now} /> : null}
@@ -77,10 +103,18 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
           ))}
           {isTreeView ? (
             <span className="vv-tab-tools">
-              <button type="button" className="vv-link" onClick={() => setExpandSignal((n) => Math.abs(n) + 1)}>
+              <button
+                type="button"
+                className="vv-link"
+                onClick={() => setExpandSignal((n) => Math.abs(n) + 1)}
+              >
                 Expand all
               </button>
-              <button type="button" className="vv-link" onClick={() => setExpandSignal((n) => -(Math.abs(n) + 1))}>
+              <button
+                type="button"
+                className="vv-link"
+                onClick={() => setExpandSignal((n) => -(Math.abs(n) + 1))}
+              >
                 Collapse
               </button>
             </span>
@@ -90,13 +124,34 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
 
       <div className="vv-body" role="tabpanel">
         {view === 'tree' && decoded.data !== undefined ? (
-          <ValueTree key={`tree:${raw}`} data={decoded.data} label={`${name} value`} onCopied={announce} nowMs={now} expandSignal={expandSignal} />
+          <ValueTree
+            key={`tree:${raw}`}
+            data={decoded.data}
+            label={`${name} value`}
+            onCopied={announce}
+            nowMs={now}
+            expandSignal={expandSignal}
+          />
         ) : null}
         {view === 'payload' && decoded.jwt ? (
-          <ValueTree key={`payload:${raw}`} data={decoded.jwt.payload} label={`${name} JWT payload`} onCopied={announce} nowMs={now} expandSignal={expandSignal} />
+          <ValueTree
+            key={`payload:${raw}`}
+            data={decoded.jwt.payload}
+            label={`${name} JWT payload`}
+            onCopied={announce}
+            nowMs={now}
+            expandSignal={expandSignal}
+          />
         ) : null}
         {view === 'header' && decoded.jwt ? (
-          <ValueTree key={`header:${raw}`} data={decoded.jwt.header} label={`${name} JWT header`} onCopied={announce} nowMs={now} expandSignal={expandSignal} />
+          <ValueTree
+            key={`header:${raw}`}
+            data={decoded.jwt.header}
+            label={`${name} JWT header`}
+            onCopied={announce}
+            nowMs={now}
+            expandSignal={expandSignal}
+          />
         ) : null}
         {view === 'text' ? <JsonText text={currentText} /> : null}
         {view === 'value' ? <ScalarValue decoded={decoded} /> : null}
@@ -119,7 +174,9 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
         </ul>
       ) : null}
 
-      {decoded.truncated ? <p className="vv-note">This value is larger than 64 KB, so it isn’t decoded.</p> : null}
+      {decoded.truncated ? (
+        <p className="vv-note">This value is larger than 64 KB, so it isn’t decoded.</p>
+      ) : null}
 
       <div className="vv-live" role="status" aria-live="polite">
         {message ? <span className="vv-flash">{message}</span> : null}
@@ -138,8 +195,8 @@ function JwtStatus({ decoded, nowMs }: { decoded: DecodedValue; nowMs: number })
         <ClockIcon size={13} />
         {jwt.expiresAtMs !== null ? (
           <span>
-            <strong>{jwt.expired ? 'Expired' : 'Expires'}</strong> {describeRelative(jwt.expiresAtMs, nowMs)} ·{' '}
-            {dateFormatter.format(jwt.expiresAtMs)}
+            <strong>{jwt.expired ? 'Expired' : 'Expires'}</strong>{' '}
+            {describeRelative(jwt.expiresAtMs, nowMs)} · {dateFormatter.format(jwt.expiresAtMs)}
           </span>
         ) : (
           <span>
@@ -150,7 +207,8 @@ function JwtStatus({ decoded, nowMs }: { decoded: DecodedValue; nowMs: number })
       <div className="vv-jwt-row is-muted">
         <ShieldIcon size={13} />
         <span>
-          {jwt.algorithm ? `${jwt.algorithm} · ` : ''}Signature not verified. Anyone can read a JWT; only the server can trust it.
+          {jwt.algorithm ? `${jwt.algorithm} · ` : ''}Signature not verified. Anyone can read a JWT;
+          only the server can trust it.
         </span>
       </div>
     </div>

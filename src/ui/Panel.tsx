@@ -9,12 +9,21 @@ import { FilterChips, ScopeTabs, SearchField, SiteBar, TopBar } from './componen
 import { CookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
-import { AccessBanner, EmptyState, ErrorState, FrameNote, ListSkeleton, Toast } from './components/Status';
+import {
+  AccessBanner,
+  EmptyState,
+  ErrorState,
+  FrameNote,
+  ListSkeleton,
+  Toast
+} from './components/Status';
 import './panel.css';
 
 function isTyping(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
-  return Boolean(element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)));
+  return Boolean(
+    element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName))
+  );
 }
 
 function CookieBody() {
@@ -29,7 +38,13 @@ function CookieBody() {
   const access = useAppState((s) => s.access);
 
   if (status === 'loading' || status === 'idle') return <ListSkeleton />;
-  if (status === 'error') return <ErrorState text={error ?? 'Cookies could not be read.'} onRetry={() => void controller.refreshCookies()} />;
+  if (status === 'error')
+    return (
+      <ErrorState
+        text={error ?? 'Cookies could not be read.'}
+        onRetry={() => void controller.refreshCookies()}
+      />
+    );
   if (visible > 0) return <CookieList />;
   if (filtered) {
     return (
@@ -52,15 +67,24 @@ function CookieBody() {
       <EmptyState
         title="Not a website"
         text={`Browser pages don’t have cookies. ${total ? `There are ${total} cookies on other sites.` : ''}`}
-        action={total ? { label: 'Show all sites', run: () => controller.setSiteMode('all') } : undefined}
+        action={
+          total ? { label: 'Show all sites', run: () => controller.setSiteMode('all') } : undefined
+        }
       />
     );
   }
   return (
     <EmptyState
       title="No cookies yet"
-      text={siteMode === 'all' ? 'The browser has no cookies Crumble can see.' : `${tab.domain} hasn’t set any cookies.`}
-      action={{ label: 'Add cookie', run: () => controller.open({ kind: 'cookie-editor', cookie: null }) }}
+      text={
+        siteMode === 'all'
+          ? 'The browser has no cookies Crumble can see.'
+          : `${tab.domain} hasn’t set any cookies.`
+      }
+      action={{
+        label: 'Add cookie',
+        run: () => controller.open({ kind: 'cookie-editor', cookie: null })
+      }}
     />
   );
 }
@@ -76,7 +100,12 @@ function StorageBody() {
   if (storage.status === 'error') {
     // The access banner above already explains missing permission.
     if (access && !access.site) return null;
-    return <ErrorState text={storage.error ?? 'Storage could not be read.'} onRetry={() => storage.area && void controller.loadStorage(storage.area)} />;
+    return (
+      <ErrorState
+        text={storage.error ?? 'Storage could not be read.'}
+        onRetry={() => storage.area && void controller.loadStorage(storage.area)}
+      />
+    );
   }
   return (
     <>
@@ -84,12 +113,19 @@ function StorageBody() {
       {visible > 0 ? (
         <StorageList />
       ) : search ? (
-        <EmptyState title="Nothing matches" text="Try another search." action={{ label: 'Clear search', run: () => controller.setSearch('') }} />
+        <EmptyState
+          title="Nothing matches"
+          text="Try another search."
+          action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+        />
       ) : (
         <EmptyState
           title="Empty"
           text={`This page has nothing in ${storage.area === 'sessionStorage' ? 'session' : 'local'} storage.`}
-          action={{ label: 'Add key', run: () => controller.open({ kind: 'storage-editor', key: null }) }}
+          action={{
+            label: 'Add key',
+            run: () => controller.open({ kind: 'storage-editor', key: null })
+          }}
         />
       )}
     </>
@@ -137,7 +173,9 @@ export function Panel() {
     const id = lastSelected.current;
     if (!id) return;
     lastSelected.current = null;
-    const row = [...document.querySelectorAll<HTMLElement>('.p-row')].find((element) => element.dataset.id === id);
+    const row = [...document.querySelectorAll<HTMLElement>('.p-row')].find(
+      (element) => element.dataset.id === id
+    );
     row?.querySelector<HTMLElement>('.p-row-main')?.focus();
   }, [selected]);
 
@@ -151,7 +189,13 @@ export function Panel() {
         else controller.open({ kind: 'palette' });
         return;
       }
-      if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey && !isTyping(event.target) && state.undo.length) {
+      if (
+        mod &&
+        event.key.toLowerCase() === 'z' &&
+        !event.shiftKey &&
+        !isTyping(event.target) &&
+        state.undo.length
+      ) {
         event.preventDefault();
         void controller.undo();
         return;
@@ -168,12 +212,15 @@ export function Panel() {
       } else if (event.key === 'n' || event.key === 'N') {
         event.preventDefault();
         if (state.scope === 'cookies') controller.open({ kind: 'cookie-editor', cookie: null });
-        else if (state.storage.status === 'ready') controller.open({ kind: 'storage-editor', key: null });
+        else if (state.storage.status === 'ready')
+          controller.open({ kind: 'storage-editor', key: null });
       } else if (event.key === 'r' || event.key === 'R') {
         if (state.scope === 'cookies') void controller.refreshCookies();
         else void controller.loadStorage(state.scope);
       } else if (event.key === '1' || event.key === '2' || event.key === '3') {
-        controller.setScope((['cookies', 'localStorage', 'sessionStorage'] as const)[Number(event.key) - 1]!);
+        controller.setScope(
+          (['cookies', 'localStorage', 'sessionStorage'] as const)[Number(event.key) - 1]!
+        );
       }
     };
     window.addEventListener('keydown', onKey);
@@ -201,7 +248,13 @@ export function Panel() {
           type="button"
           className="p-btn is-primary"
           disabled={!canAdd}
-          onClick={() => controller.open(scope === 'cookies' ? { kind: 'cookie-editor', cookie: null } : { kind: 'storage-editor', key: null })}
+          onClick={() =>
+            controller.open(
+              scope === 'cookies'
+                ? { kind: 'cookie-editor', cookie: null }
+                : { kind: 'storage-editor', key: null }
+            )
+          }
         >
           <PlusIcon size={14} />
           {scope === 'cookies' ? 'Add cookie' : 'Add key'}

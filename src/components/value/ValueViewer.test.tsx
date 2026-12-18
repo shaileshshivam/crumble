@@ -33,7 +33,9 @@ async function click(element: Element) {
 describe('ValueViewer', () => {
   it('shows a JWT payload with expiry status, and the header and raw tabs', async () => {
     const exp = Math.floor(NOW / 1000) + 2 * 3600;
-    render(<ValueViewer name="id_token" raw={jwt({ sub: 'u_42', role: 'admin', exp })} nowMs={NOW} />);
+    render(
+      <ValueViewer name="id_token" raw={jwt({ sub: 'u_42', role: 'admin', exp })} nowMs={NOW} />
+    );
 
     expect(screen.getByText('JWT')).toBeTruthy();
     expect(screen.getByText(/Expires/)).toBeTruthy();
@@ -51,7 +53,13 @@ describe('ValueViewer', () => {
   });
 
   it('copies a leaf value, a subtree, a key and paths from the tree', async () => {
-    render(<ValueViewer name="prefs" raw={'{"user":{"name":"Ada","roles":["admin","dev"]}}'} nowMs={NOW} />);
+    render(
+      <ValueViewer
+        name="prefs"
+        raw={'{"user":{"name":"Ada","roles":["admin","dev"]}}'}
+        nowMs={NOW}
+      />
+    );
 
     await click(screen.getByRole('button', { name: 'Copy “name”' }));
     expect(clipboard.at(-1)).toBe('Ada');
@@ -99,7 +107,9 @@ describe('ValueViewer', () => {
   });
 
   it('expands JSON nested inside a string field', async () => {
-    render(<ValueViewer name="state" raw={JSON.stringify({ prefs: '{"theme":"dark"}' })} nowMs={NOW} />);
+    render(
+      <ValueViewer name="state" raw={JSON.stringify({ prefs: '{"theme":"dark"}' })} nowMs={NOW} />
+    );
     await click(screen.getByRole('button', { name: /^JSON/ }));
     expect(screen.getByRole('tree', { name: 'state value, prefs decoded' })).toBeTruthy();
     expect(screen.getByText('"dark"')).toBeTruthy();

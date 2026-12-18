@@ -1,0 +1,159 @@
+import { expect, test } from './fixtures';
+
+/** Row button for a cookie or storage key in the panel list. */
+const row = (panel: import('@playwright/test').Page, name: string) =>
+  panel.locator('.p-row-main', {
+    has: panel.locator('.p-row-name', { hasText: new RegExp(`^${name}$`) })
+  });
+
+test.describe('as shipped (site access is optional)', () => {
+  test.use({ variant: 'shipped' });
+
+  test('installs without host access and asks per site', async ({ openPanel, worker, errors }) => {
+    const granted = await worker.evaluate(() => chrome.permissions.getAll());
+    expect(granted.origins ?? []).toEqual([]);
+
+    const behavior = await worker.evaluate(() => chrome.sidePanel.getPanelBehavior());
+    expect(behavior.openPanelOnActionClick).toBe(true);
+
+    const panel = await openPanel();
+    await expect(panel.getByText('Allow Crumble to read app.crumble.test?')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Allow on this site' })).toBeVisible();
+    // Without access Chrome returns none of the site's cookies.
+    await expect(panel.locator('.p-row')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('with site access', () => {
+  test('lists real cookies with decoded types', async ({ openPanel, errors }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'session')).toBeVisible();
+    await expect(row(panel, 'prefs')).toBeVisible();
+    await expect(row(panel, 'plain')).toBeVisible();
+    await expect(row(panel, 'session').getByText('JWT')).toBeVisible();
+    await expect(row(panel, 'prefs').getByText('JSON')).toBeVisible();
+    await expect(panel.getByText('Allow Crumble to read')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('decodes a JWT cookie', async ({ openPanel }) => {
+    const panel = await openPanel();
+    await row(panel, 'session').click();
+    await expect(panel.getByRole('tree', { name: 'session JWT payload' })).toBeVisible();
+    await expect(panel.getByText('"user-42"')).toBeVisible();
+    await expect(panel.getByText(/Expires in/).first()).toBeVisible();
+    await expect(panel.locator('.p-prop-k', { hasText: 'HttpOnly' })).toBeVisible();
+  });
+
+  test('edits a cookie in the browser jar, keeping it host-only', async ({
+    openPanel,
+    context,
+    siteUrl
+  }) => {
+    const panel = await openPanel();
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Value' }).fill('changed');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel.getByText('Saved “plain”.')).toBeVisible();
+
+    const plain = (await context.cookies(siteUrl)).filter((cookie) => cookie.name === 'plain');
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ value: 'changed', domain: 'app.crumble.test' });
+  });
+
+  test('renames a domain cookie without leaving a duplicate', async ({
+    openPanel,
+    context,
+    siteUrl
+  }) => {
+    const panel = await openPanel();
+    await row(panel, 'prefs').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Name' }).fill('settings');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(row(panel, 'settings')).toBeVisible();
+
+    const names = (await context.cookies(siteUrl))
+      .map((cookie) => `${cookie.name}@${cookie.domain}`)
+      .sort();
+    expect(names).toEqual([
+      'plain@app.crumble.test',
+      'session@app.crumble.test',
+      'settings@.crumble.test'
+    ]);
+  });
+
+  test('deletes and undoes', async ({ openPanel, context, siteUrl }) => {
+    const panel = await openPanel();
+    await row(panel, 'session').click();
+    await panel.getByRole('button', { name: 'Delete session' }).click();
+    await expect(panel.getByText('Deleted “session”.')).toBeVisible();
+    expect((await context.cookies(siteUrl)).some((cookie) => cookie.name === 'session')).toBe(
+      false
+    );
+
+    await panel.getByRole('button', { name: /Undo/ }).click();
+    await expect(row(panel, 'session')).toBeVisible();
+    const restored = (await context.cookies(siteUrl)).find((cookie) => cookie.name === 'session');
+    expect(restored).toMatchObject({ httpOnly: true, domain: 'app.crumble.test', sameSite: 'Lax' });
+  });
+
+  test('updates live when the page sets a cookie', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'plain')).toBeVisible();
+    await site.evaluate(() => {
+      document.cookie = 'fromPage=1; path=/';
+    });
+    await expect(row(panel, 'fromPage')).toBeVisible();
+  });
+
+  test('reads and edits the page’s localStorage', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await panel.getByRole('tab', { name: /Local/ }).click();
+    await expect(row(panel, 'cart')).toBeVisible();
+    await expect(row(panel, 'cart').getByText('JSON')).toBeVisible();
+
+    await row(panel, 'flag').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Value' }).fill('off');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel.getByText('Saved “flag”.')).toBeVisible();
+    expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('off');
+
+    await panel.keyboard.press('Escape');
+    await expect(panel.getByRole('region', { name: 'Details' })).toHaveCount(0);
+    await panel.getByRole('tab', { name: /Session/ }).click();
+    await expect(row(panel, 'visit')).toBeVisible();
+  });
+
+  test('keeps pins and settings across reopening', async ({ openPanel }) => {
+    let panel = await openPanel();
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Pin to top' }).click();
+    await panel.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await panel.getByRole('button', { name: 'Mask values' }).click();
+    await panel.close();
+
+    panel = await openPanel();
+    await expect(panel.locator('.p-row-name').first()).toHaveText('plain');
+    await expect(panel.getByRole('button', { name: 'Show values' })).toBeVisible();
+  });
+
+  test('runs without errors in the panel or service worker', async ({
+    openPanel,
+    worker,
+    errors
+  }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'session')).toBeVisible();
+    await panel.keyboard.press('ControlOrMeta+k');
+    await panel.getByRole('combobox', { name: 'Command' }).fill('session');
+    await panel.keyboard.press('Escape');
+    await panel.getByRole('tab', { name: /Local/ }).click();
+    await panel.getByRole('tab', { name: /Cookies/ }).click();
+    expect(await worker.evaluate(() => typeof chrome.sidePanel.setPanelBehavior)).toBe('function');
+    expect(errors).toEqual([]);
+  });
+});

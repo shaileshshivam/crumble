@@ -242,7 +242,11 @@ function finishStructured(
       });
     }
     if (issuedAtMs !== null) {
-      hints.push({ label: 'Issued', detail: new Date(issuedAtMs).toISOString(), timestampMs: issuedAtMs });
+      hints.push({
+        label: 'Issued',
+        detail: new Date(issuedAtMs).toISOString(),
+        timestampMs: issuedAtMs
+      });
     }
     hints.push({
       label: 'Signature',
@@ -267,7 +271,12 @@ function finishStructured(
   };
 }
 
-function finishScalar(raw: string, steps: DecodeStep[], value: string, nowMs: number): DecodedValue {
+function finishScalar(
+  raw: string,
+  steps: DecodeStep[],
+  value: string,
+  nowMs: number
+): DecodedValue {
   const base = { raw, steps, text: value, truncated: false };
 
   const timestampMs = parseTimestamp(value);
@@ -302,7 +311,10 @@ function parseJwt(value: string, nowMs: number): JwtInfo | null {
   const headerText = decodeBase64Text(headerPart, true);
   if (headerText === null) return null;
   const header = parseJsonStructure(headerText);
-  if (!isPlainObject(header) || (typeof header.alg !== 'string' && typeof header.typ !== 'string')) {
+  if (
+    !isPlainObject(header) ||
+    (typeof header.alg !== 'string' && typeof header.typ !== 'string')
+  ) {
     return null;
   }
 
@@ -355,8 +367,10 @@ export function parseQueryString(value: string): JsonObject | null {
   const result: JsonObject = {};
   for (const pair of pairs) {
     const index = pair.indexOf('=');
-    const key = safeDecodeURIComponent(pair.slice(0, index).replace(/\+/g, ' ')) ?? pair.slice(0, index);
-    const val = safeDecodeURIComponent(pair.slice(index + 1).replace(/\+/g, ' ')) ?? pair.slice(index + 1);
+    const key =
+      safeDecodeURIComponent(pair.slice(0, index).replace(/\+/g, ' ')) ?? pair.slice(0, index);
+    const val =
+      safeDecodeURIComponent(pair.slice(index + 1).replace(/\+/g, ' ')) ?? pair.slice(index + 1);
     const existing = result[key];
     if (existing === undefined) result[key] = val;
     else if (Array.isArray(existing)) existing.push(val);
@@ -479,7 +493,9 @@ export function describeDecoding(decoded: DecodedValue): string | null {
     json: 'JSON',
     query: 'Form'
   };
-  const parts = decoded.steps.map((step) => labels[step]).filter((label): label is string => Boolean(label));
+  const parts = decoded.steps
+    .map((step) => labels[step])
+    .filter((label): label is string => Boolean(label));
   if (parts.length === 0) {
     if (decoded.kind === 'timestamp') return 'Timestamp';
     if (decoded.kind === 'uuid') return 'UUID';

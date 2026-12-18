@@ -18,7 +18,10 @@ export interface CookieRecord {
   expirationDate?: number | undefined;
   storeId?: string | undefined;
   hostOnly?: boolean | undefined;
-  partitionKey?: { topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined } | null | undefined;
+  partitionKey?:
+    | { topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined }
+    | null
+    | undefined;
 }
 
 export interface CookieChange {
@@ -56,7 +59,10 @@ export interface CookieService {
 }
 
 export class CookieOperationError extends Error {
-  constructor(message: string, readonly cookieName: string) {
+  constructor(
+    message: string,
+    readonly cookieName: string
+  ) {
     super(message);
     this.name = 'CookieOperationError';
   }
@@ -95,7 +101,10 @@ export function createCookieService(
     async remove(cookie) {
       const result = await api.remove(buildCookieRemoveDetails(cookie));
       if (!result) {
-        throw new CookieOperationError(lastError() ?? 'The cookie could not be removed.', cookie.name);
+        throw new CookieOperationError(
+          lastError() ?? 'The cookie could not be removed.',
+          cookie.name
+        );
       }
     },
 
@@ -147,7 +156,10 @@ export function mergeCookies(primary: Cookie[], secondary: Cookie[]): Cookie[] {
  * Applies a batch of changes to a cookie list, keyed by full identity.
  * Returns the new list and the identity keys that were added or updated.
  */
-export function applyCookieChanges(cookies: Cookie[], changes: CookieChange[]): { cookies: Cookie[]; touched: string[] } {
+export function applyCookieChanges(
+  cookies: Cookie[],
+  changes: CookieChange[]
+): { cookies: Cookie[]; touched: string[] } {
   const byKey = new Map(cookies.map((cookie) => [getCookieIdentityKey(cookie), cookie]));
   const touched: string[] = [];
   for (const change of changes) {

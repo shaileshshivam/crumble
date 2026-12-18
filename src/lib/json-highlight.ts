@@ -10,7 +10,8 @@ export interface Token {
   text: string;
 }
 
-const TOKEN_RE = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],])/g;
+const TOKEN_RE =
+  /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],])/g;
 
 export function highlightJsonLines(text: string): Token[][] {
   return text.split('\n').map((line) => {

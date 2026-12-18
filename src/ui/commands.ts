@@ -30,9 +30,27 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     const where = state.siteMode === 'all' ? '' : ` on ${state.tab.domain}`;
 
     commands.push(
-      { id: 'add', label: 'Add cookie', section: 'Actions', hint: 'N', run: () => controller.open({ kind: 'cookie-editor', cookie: null }) },
-      { id: 'import', label: 'Import…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'import' }) },
-      { id: 'profiles', label: 'Profiles…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'profiles' }) },
+      {
+        id: 'add',
+        label: 'Add cookie',
+        section: 'Actions',
+        hint: 'N',
+        run: () => controller.open({ kind: 'cookie-editor', cookie: null })
+      },
+      {
+        id: 'import',
+        label: 'Import…',
+        section: 'Actions',
+        inMenu: true,
+        run: () => controller.open({ kind: 'import' })
+      },
+      {
+        id: 'profiles',
+        label: 'Profiles…',
+        section: 'Actions',
+        inMenu: true,
+        run: () => controller.open({ kind: 'profiles' })
+      },
       {
         id: 'export-file',
         label: `Export ${plural(visible.length, 'cookie')} to file`,
@@ -55,7 +73,12 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         section: 'Delete',
         inMenu: true,
         danger: true,
-        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(visible.length, 'cookie')}${where}?`, cookies: visible })
+        run: () =>
+          controller.open({
+            kind: 'confirm-delete',
+            title: `Delete ${plural(visible.length, 'cookie')}${where}?`,
+            cookies: visible
+          })
       });
     }
     if (sessions.length && sessions.length !== visible.length) {
@@ -64,7 +87,12 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         label: `Delete ${plural(sessions.length, 'session cookie')}…`,
         section: 'Delete',
         danger: true,
-        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(sessions.length, 'session cookie')}${where}?`, cookies: sessions })
+        run: () =>
+          controller.open({
+            kind: 'confirm-delete',
+            title: `Delete ${plural(sessions.length, 'session cookie')}${where}?`,
+            cookies: sessions
+          })
       });
     }
     if (unpinned.length && unpinned.length !== visible.length) {
@@ -73,7 +101,12 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         label: `Delete ${plural(unpinned.length, 'unpinned cookie')}…`,
         section: 'Delete',
         danger: true,
-        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(unpinned.length, 'unpinned cookie')}${where}?`, cookies: unpinned })
+        run: () =>
+          controller.open({
+            kind: 'confirm-delete',
+            title: `Delete ${plural(unpinned.length, 'unpinned cookie')}${where}?`,
+            cookies: unpinned
+          })
       });
     }
   } else {
@@ -81,9 +114,27 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     const area = state.scope as 'localStorage' | 'sessionStorage';
     if (canEditStorage) {
       commands.push(
-        { id: 'add', label: 'Add key', section: 'Actions', hint: 'N', run: () => controller.open({ kind: 'storage-editor', key: null }) },
-        { id: 'import', label: 'Import…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'import' }) },
-        { id: 'profiles', label: 'Profiles…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'profiles' }) },
+        {
+          id: 'add',
+          label: 'Add key',
+          section: 'Actions',
+          hint: 'N',
+          run: () => controller.open({ kind: 'storage-editor', key: null })
+        },
+        {
+          id: 'import',
+          label: 'Import…',
+          section: 'Actions',
+          inMenu: true,
+          run: () => controller.open({ kind: 'import' })
+        },
+        {
+          id: 'profiles',
+          label: 'Profiles…',
+          section: 'Actions',
+          inMenu: true,
+          run: () => controller.open({ kind: 'profiles' })
+        },
         {
           id: 'export-file',
           label: `Export ${plural(entries.length, 'key')} to file`,
@@ -106,25 +157,53 @@ export function buildCommands(state: AppState, controller: AppController): Comma
           section: 'Delete',
           inMenu: true,
           danger: true,
-          run: () => controller.open({ kind: 'confirm-delete-storage', keys: entries.map((entry) => entry.key) })
+          run: () =>
+            controller.open({
+              kind: 'confirm-delete-storage',
+              keys: entries.map((entry) => entry.key)
+            })
         });
       }
     }
-    commands.push({ id: 'refresh', label: `Reload ${area === 'localStorage' ? 'local' : 'session'} storage`, section: 'Actions', hint: 'R', run: () => void controller.loadStorage(area) });
+    commands.push({
+      id: 'refresh',
+      label: `Reload ${area === 'localStorage' ? 'local' : 'session'} storage`,
+      section: 'Actions',
+      hint: 'R',
+      run: () => void controller.loadStorage(area)
+    });
   }
 
   if (state.undo[0]) {
-    commands.push({ id: 'undo', label: `Undo: ${state.undo[0].label}`, section: 'Actions', hint: '⌘Z', inMenu: true, run: () => void controller.undo() });
+    commands.push({
+      id: 'undo',
+      label: `Undo: ${state.undo[0].label}`,
+      section: 'Actions',
+      hint: '⌘Z',
+      inMenu: true,
+      run: () => void controller.undo()
+    });
   }
 
   const theme = readThemeChoice();
   commands.push(
-    { id: 'mask', label: state.settings.mask ? 'Show values' : 'Mask values', section: 'View', run: () => controller.setMask(!state.settings.mask) },
+    {
+      id: 'mask',
+      label: state.settings.mask ? 'Show values' : 'Mask values',
+      section: 'View',
+      run: () => controller.setMask(!state.settings.mask)
+    },
     {
       id: 'theme',
-      label: theme === 'system' ? 'Theme: follow system → light' : theme === 'light' ? 'Theme: light → dark' : 'Theme: dark → follow system',
+      label:
+        theme === 'system'
+          ? 'Theme: follow system → light'
+          : theme === 'light'
+            ? 'Theme: light → dark'
+            : 'Theme: dark → follow system',
       section: 'View',
-      run: () => setThemeChoice(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
+      run: () =>
+        setThemeChoice(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
     }
   );
   if (isCookies && state.tab.isWebPage) {
@@ -153,7 +232,15 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     ] as const
   )
     .filter(([scope]) => scope !== state.scope)
-    .forEach(([scope, label, key]) => commands.push({ id: `go-${scope}`, label, section: 'Go to', hint: key, run: () => controller.setScope(scope) }));
+    .forEach(([scope, label, key]) =>
+      commands.push({
+        id: `go-${scope}`,
+        label,
+        section: 'Go to',
+        hint: key,
+        run: () => controller.setScope(scope)
+      })
+    );
 
   return commands;
 }

@@ -38,15 +38,31 @@ export interface BuildTreeOptions {
   nowMs?: number;
 }
 
-const TIME_CLAIMS = new Set(['exp', 'iat', 'nbf', 'auth_time', 'updated_at', 'created_at', 'expires_at']);
+const TIME_CLAIMS = new Set([
+  'exp',
+  'iat',
+  'nbf',
+  'auth_time',
+  'updated_at',
+  'created_at',
+  'expires_at'
+]);
 
-export function buildTree(value: JsonValue, options: BuildTreeOptions = {}): { root: TreeNode; truncated: boolean } {
+export function buildTree(
+  value: JsonValue,
+  options: BuildTreeOptions = {}
+): { root: TreeNode; truncated: boolean } {
   const maxNodes = options.maxNodes ?? 5000;
   const decodeEmbedded = options.decodeEmbedded ?? true;
   let count = 0;
   let truncated = false;
 
-  const visit = (current: JsonValue, key: PathSegment | null, path: PathSegment[], depth: number): TreeNode => {
+  const visit = (
+    current: JsonValue,
+    key: PathSegment | null,
+    path: PathSegment[],
+    depth: number
+  ): TreeNode => {
     count += 1;
     const type = nodeType(current);
     const node: TreeNode = {
@@ -81,7 +97,10 @@ export function buildTree(value: JsonValue, options: BuildTreeOptions = {}): { r
     node.timestampMs = detectTimestamp(current, key);
 
     if (decodeEmbedded && type === 'string' && typeof current === 'string' && current.length >= 8) {
-      const decoded = decodeValue(current, options.nowMs === undefined ? {} : { nowMs: options.nowMs });
+      const decoded = decodeValue(
+        current,
+        options.nowMs === undefined ? {} : { nowMs: options.nowMs }
+      );
       if (decoded.data !== undefined && (decoded.kind === 'jwt' || decoded.kind === 'json')) {
         node.embedded = decoded;
       }
@@ -131,7 +150,10 @@ const IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
  * - `jq`:       `.user.roles[0]`, `.["odd key"]`
  * - `js`:       `data.user.roles[0]`, `data["odd key"]`
  */
-export function formatPath(path: PathSegment[], style: 'jsonpath' | 'jq' | 'js' = 'jsonpath'): string {
+export function formatPath(
+  path: PathSegment[],
+  style: 'jsonpath' | 'jq' | 'js' = 'jsonpath'
+): string {
   const root = style === 'jsonpath' ? '$' : style === 'js' ? 'data' : '';
   let out = root;
   for (const segment of path) {
@@ -163,7 +185,10 @@ export function nodeEntryText(node: Pick<TreeNode, 'key' | 'type' | 'value'>): s
 }
 
 /** One-line preview for a collapsed object or array. */
-export function nodePreview(node: Pick<TreeNode, 'type' | 'value' | 'size'>, maxLength = 48): string {
+export function nodePreview(
+  node: Pick<TreeNode, 'type' | 'value' | 'size'>,
+  maxLength = 48
+): string {
   if (node.type === 'array') return `Array(${node.size})`;
   if (node.type === 'object') {
     const keys = Object.keys(node.value as Record<string, JsonValue>);

@@ -14,7 +14,9 @@ import { isProfileRecord } from '../../app/profile-store.js';
 import { isDeleteSnapshot } from '../../app/delete-snapshot.js';
 import type { CookieRecord } from './cookies';
 
-export type ProfileRecord = ReturnType<typeof import('../../app/profile-store.js').createProfileRecord>;
+export type ProfileRecord = ReturnType<
+  typeof import('../../app/profile-store.js').createProfileRecord
+>;
 
 export interface Settings {
   mask: boolean;
@@ -93,7 +95,10 @@ export interface Persistence {
   saveUndo(undo: UndoEntry[]): Promise<void>;
 }
 
-export function createPersistence(local: StorageAreaApi, session: StorageAreaApi | null): Persistence {
+export function createPersistence(
+  local: StorageAreaApi,
+  session: StorageAreaApi | null
+): Persistence {
   // Without storage.session (very old Chrome), undo lives only in memory.
   const undoArea = session;
 
@@ -106,9 +111,13 @@ export function createPersistence(local: StorageAreaApi, session: StorageAreaApi
       return {
         cookiePins: asBooleanRecord(stored[KEYS.cookiePins]),
         storagePins: asBooleanRecord(stored[KEYS.storagePins]),
-        profiles: Array.isArray(stored[KEYS.profiles]) ? (stored[KEYS.profiles] as unknown[]).filter(isProfileRecord) : [],
+        profiles: Array.isArray(stored[KEYS.profiles])
+          ? (stored[KEYS.profiles] as unknown[]).filter(isProfileRecord)
+          : [],
         settings: asSettings(stored[KEYS.settings]),
-        undo: Array.isArray(sessionStored[KEYS.undo]) ? (sessionStored[KEYS.undo] as unknown[]).filter(isUndoEntry) : []
+        undo: Array.isArray(sessionStored[KEYS.undo])
+          ? (sessionStored[KEYS.undo] as unknown[]).filter(isUndoEntry)
+          : []
       };
     },
     saveCookiePins: (pins) => local.set({ [KEYS.cookiePins]: pins }),
@@ -130,7 +139,13 @@ export async function migrateLegacy(
   local: StorageAreaApi,
   session: StorageAreaApi | null
 ): Promise<{ migrated: boolean }> {
-  const marker = await local.get([KEYS.migrated, KEYS.cookiePins, KEYS.storagePins, KEYS.profiles, KEYS.settings]);
+  const marker = await local.get([
+    KEYS.migrated,
+    KEYS.cookiePins,
+    KEYS.storagePins,
+    KEYS.profiles,
+    KEYS.settings
+  ]);
   if (marker[KEYS.migrated]) return { migrated: false };
 
   const readJson = (key: string): unknown => {
@@ -147,8 +162,10 @@ export async function migrateLegacy(
   const legacyStoragePins = asBooleanRecord(readJson(LEGACY_KEYS.storagePins));
   const legacyProfiles = readJson(LEGACY_KEYS.profiles);
 
-  if (!marker[KEYS.cookiePins] && Object.keys(legacyCookiePins).length) items[KEYS.cookiePins] = legacyCookiePins;
-  if (!marker[KEYS.storagePins] && Object.keys(legacyStoragePins).length) items[KEYS.storagePins] = legacyStoragePins;
+  if (!marker[KEYS.cookiePins] && Object.keys(legacyCookiePins).length)
+    items[KEYS.cookiePins] = legacyCookiePins;
+  if (!marker[KEYS.storagePins] && Object.keys(legacyStoragePins).length)
+    items[KEYS.storagePins] = legacyStoragePins;
   if (!marker[KEYS.profiles] && Array.isArray(legacyProfiles)) {
     const valid = legacyProfiles.filter(isProfileRecord);
     if (valid.length) items[KEYS.profiles] = valid;

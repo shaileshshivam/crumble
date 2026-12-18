@@ -5,15 +5,34 @@ import { useAppState, useController } from '../app-context';
 import { hostOf } from '../format';
 import { detectImportKind, type ImportKind } from '../import-kind';
 
-export function Dialog({ title, children, footer, onClose, wide }: { title: string; children: ReactNode; footer?: ReactNode; onClose(): void; wide?: boolean }) {
+export function Dialog({
+  title,
+  children,
+  footer,
+  onClose,
+  wide
+}: {
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  onClose(): void;
+  wide?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, button.is-primary, button.is-danger-solid')?.focus();
+    ref.current
+      ?.querySelector<HTMLElement>(
+        '[data-autofocus], input, textarea, button.is-primary, button.is-danger-solid'
+      )
+      ?.focus();
     return () => previous?.focus?.();
   }, []);
   return (
-    <div className="p-scrim" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div
+      className="p-scrim"
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
       <div
         ref={ref}
         className={`p-pop p-dialog${wide ? ' is-wide' : ''}`}
@@ -43,7 +62,11 @@ export function Dialog({ title, children, footer, onClose, wide }: { title: stri
 
 function trapFocus(event: React.KeyboardEvent, root: HTMLElement | null) {
   if (!root) return;
-  const items = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input, textarea, select, [tabindex="0"]')];
+  const items = [
+    ...root.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input, textarea, select, [tabindex="0"]'
+    )
+  ];
   const first = items[0];
   const last = items[items.length - 1];
   if (event.shiftKey && document.activeElement === first) {
@@ -78,7 +101,10 @@ export function ConfirmDelete({ title, cookies }: { title: string; cookies: Cook
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              await controller.deleteCookies(cookies, cookies.length === 1 ? undefined : `Deleted ${cookies.length} cookies`);
+              await controller.deleteCookies(
+                cookies,
+                cookies.length === 1 ? undefined : `Deleted ${cookies.length} cookies`
+              );
               controller.close();
             }}
           >
@@ -88,16 +114,21 @@ export function ConfirmDelete({ title, cookies }: { title: string; cookies: Cook
       }
     >
       <p className="p-dialog-text">
-        {cookies.length} cookie{cookies.length === 1 ? '' : 's'} from {domains.size} domain{domains.size === 1 ? '' : 's'}. Sites may sign you out.
+        {cookies.length} cookie{cookies.length === 1 ? '' : 's'} from {domains.size} domain
+        {domains.size === 1 ? '' : 's'}. Sites may sign you out.
       </p>
       <ul className="p-preview-list">
         {cookies.slice(0, PREVIEW).map((cookie) => (
-          <li key={`${cookie.domain}${cookie.path}${cookie.name}${cookie.partitionKey?.topLevelSite ?? ''}`}>
+          <li
+            key={`${cookie.domain}${cookie.path}${cookie.name}${cookie.partitionKey?.topLevelSite ?? ''}`}
+          >
             <span className="p-mono">{cookie.name}</span>
             <span className="p-faint">{hostOf(cookie)}</span>
           </li>
         ))}
-        {cookies.length > PREVIEW ? <li className="p-faint">and {cookies.length - PREVIEW} more</li> : null}
+        {cookies.length > PREVIEW ? (
+          <li className="p-faint">and {cookies.length - PREVIEW} more</li>
+        ) : null}
       </ul>
     </Dialog>
   );
@@ -130,14 +161,18 @@ export function ConfirmDeleteStorage({ keys }: { keys: string[] }) {
         </>
       }
     >
-      <p className="p-dialog-text">From this page’s {area === 'sessionStorage' ? 'session' : 'local'} storage.</p>
+      <p className="p-dialog-text">
+        From this page’s {area === 'sessionStorage' ? 'session' : 'local'} storage.
+      </p>
       <ul className="p-preview-list">
         {keys.slice(0, PREVIEW).map((key) => (
           <li key={key}>
             <span className="p-mono">{key}</span>
           </li>
         ))}
-        {keys.length > PREVIEW ? <li className="p-faint">and {keys.length - PREVIEW} more</li> : null}
+        {keys.length > PREVIEW ? (
+          <li className="p-faint">and {keys.length - PREVIEW} more</li>
+        ) : null}
       </ul>
     </Dialog>
   );
@@ -195,19 +230,31 @@ export function ImportDialog() {
       onClose={() => controller.close()}
       footer={
         <>
-          <span className="p-foot-hint">{kind ? describe[kind] : 'Cookies, storage or a profile'}</span>
+          <span className="p-foot-hint">
+            {kind ? describe[kind] : 'Cookies, storage or a profile'}
+          </span>
           <span className="p-spacer" />
           <button type="button" className="p-btn" onClick={() => controller.close()}>
             Cancel
           </button>
-          <button type="button" className="p-btn is-primary" disabled={!kind || kind === 'unknown' || storageBlocked || busy} onClick={() => void run()}>
+          <button
+            type="button"
+            className="p-btn is-primary"
+            disabled={!kind || kind === 'unknown' || storageBlocked || busy}
+            onClick={() => void run()}
+          >
             {busy ? 'Importing…' : 'Import'}
           </button>
         </>
       }
     >
       <div className="p-import-row">
-        <button type="button" className="p-btn" data-autofocus onClick={() => fileRef.current?.click()}>
+        <button
+          type="button"
+          className="p-btn"
+          data-autofocus
+          onClick={() => fileRef.current?.click()}
+        >
           Choose file…
         </button>
         <span className="p-faint">or paste JSON below</span>
@@ -229,12 +276,21 @@ export function ImportDialog() {
           }}
         />
       </div>
-      <textarea className="p-input p-textarea is-tall" aria-label="JSON to import" spellCheck={false} placeholder='[{"name": "sid", "value": "…", "domain": "example.com"}]' value={text} onChange={(event) => setText(event.target.value)} />
+      <textarea
+        className="p-input p-textarea is-tall"
+        aria-label="JSON to import"
+        spellCheck={false}
+        placeholder='[{"name": "sid", "value": "…", "domain": "example.com"}]'
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
       {parseError || error || storageBlocked || kind === 'unknown' ? (
         <p className="p-field-error" role="alert">
           {parseError ??
             error ??
-            (storageBlocked ? 'This is web storage. Switch to Local or Session first, so it goes to the right place.' : 'This doesn’t look like cookies, storage or a profile exported by Crumble.')}
+            (storageBlocked
+              ? 'This is web storage. Switch to Local or Session first, so it goes to the right place.'
+              : 'This doesn’t look like cookies, storage or a profile exported by Crumble.')}
         </p>
       ) : null}
     </Dialog>

@@ -4,17 +4,35 @@
  * DOM, so the whole surface is testable with fake services.
  */
 
-import { getCookieIdentityKey, isSameCookieIdentity, togglePinnedCookie, unpinCookie } from '../../app/cookie-data.js';
+import {
+  getCookieIdentityKey,
+  isSameCookieIdentity,
+  togglePinnedCookie,
+  unpinCookie
+} from '../../app/cookie-data.js';
 import { createCookieImportPlan, mapCookiesForExport } from '../../app/cookie-transfer.js';
 import { diffProfileState } from '../../app/profile-diff.js';
 import { createProfileExportPayload, parseProfileImportPayload } from '../../app/profile-schema.js';
 import { createProfileRecord } from '../../app/profile-store.js';
-import { createStorageExportPayload, parseStorageImportPayload } from '../../app/storage-transfer.js';
+import {
+  createStorageExportPayload,
+  parseStorageImportPayload
+} from '../../app/storage-transfer.js';
 import { buildExportFilename } from '../../app/file-export.js';
 import type { Store } from '../core/store';
-import { applyCookieChanges, type Cookie, type CookieRecord, type CookieService } from '../services/cookies';
+import {
+  applyCookieChanges,
+  type Cookie,
+  type CookieRecord,
+  type CookieService
+} from '../services/cookies';
 import type { PageStorageService, StorageArea, StorageEntry } from '../services/page-storage';
-import { MAX_UNDO, type Persistence, type ProfileRecord, type UndoEntry } from '../services/persistence';
+import {
+  MAX_UNDO,
+  type Persistence,
+  type ProfileRecord,
+  type UndoEntry
+} from '../services/persistence';
 import { grantedPermissions, type PermissionService } from '../services/permissions';
 import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
@@ -99,7 +117,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
       set({ cookies, cookiesStatus: 'ready' });
     } catch (error) {
       if (seq !== cookieLoadSeq) return;
-      set({ cookiesStatus: 'error', cookiesError: error instanceof Error ? error.message : 'Cookies could not be read.' });
+      set({
+        cookiesStatus: 'error',
+        cookiesError: error instanceof Error ? error.message : 'Cookies could not be read.'
+      });
     }
   }
 
@@ -108,7 +129,14 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const seq = ++storageLoadSeq;
     if (tab.id === null || !tab.isWebPage) {
       set({
-        storage: { area, origin: tab.origin, entries: [], frames: [], status: 'error', error: 'Open a website to see its storage.' }
+        storage: {
+          area,
+          origin: tab.origin,
+          entries: [],
+          frames: [],
+          status: 'error',
+          error: 'Open a website to see its storage.'
+        }
       });
       return;
     }
@@ -122,7 +150,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
           area,
           origin: top?.origin ?? tab.origin,
           entries: top?.entries ?? [],
-          frames: frames.filter((frame) => frame !== top && (frame.entries.length > 0 || frame.error)),
+          frames: frames.filter(
+            (frame) => frame !== top && (frame.entries.length > 0 || frame.error)
+          ),
           status: top?.error ? 'error' : 'ready',
           error: top?.error ?? null
         }
@@ -151,7 +181,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
     const stopCookies = services.cookies.onChanged((changes) => {
       const storeId = get().tab.cookieStoreId;
-      const relevant = storeId ? changes.filter((change) => change.cookie.storeId === storeId) : changes;
+      const relevant = storeId
+        ? changes.filter((change) => change.cookie.storeId === storeId)
+        : changes;
       if (!relevant.length) return;
       const { cookies, touched } = applyCookieChanges(get().cookies, relevant);
       const stamp = now();
@@ -160,10 +192,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
       set({ cookies, changedAt });
     });
     const stopTabs = services.tabs.onActiveTabChanged(() => {
-      void refreshTab();
+      void safe.refreshTab();
     });
     const stopPermissions = permissions.onChanged(() => {
-      void afterAccessChange();
+      void safe.afterAccessChange();
     });
 
     return () => {
@@ -185,7 +217,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const granted = await permissions.request(scope, get().tab.url);
     if (granted) {
       await afterAccessChange();
-      notify(scope === 'all' ? 'Crumble can now read all sites.' : `Crumble can now read ${get().tab.domain}.`, 'success');
+      notify(
+        scope === 'all'
+          ? 'Crumble can now read all sites.'
+          : `Crumble can now read ${get().tab.domain}.`,
+        'success'
+      );
     }
     return granted;
   }
@@ -208,7 +245,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
   // ── undo ───────────────────────────────────────────────────
 
   async function pushUndo(entry: Omit<UndoEntry, 'id' | 'createdAt'>): Promise<string> {
-    const full: UndoEntry = { ...entry, id: `u${now()}-${Math.random().toString(36).slice(2, 7)}`, createdAt: new Date(now()).toISOString() };
+    const full: UndoEntry = {
+      ...entry,
+      id: `u${now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date(now()).toISOString()
+    };
     const undo = [full, ...get().undo].slice(0, MAX_UNDO);
     set({ undo });
     await services.persistence.saveUndo(undo).catch(() => undefined);
@@ -229,7 +270,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
       const { tabId, area } = entry.storage;
       try {
         for (const key of entry.storage.remove) await services.pageStorage.remove(tabId, area, key);
-        for (const item of entry.storage.set) await services.pageStorage.set(tabId, area, item.key, item.value);
+        for (const item of entry.storage.set)
+          await services.pageStorage.set(tabId, area, item.key, item.value);
       } catch {
         failed += 1;
       }
@@ -239,7 +281,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
     set({ undo: remaining });
     await services.persistence.saveUndo(remaining).catch(() => undefined);
     await refreshCookies();
-    if (failed) notify(`Undo finished with ${failed} item${failed === 1 ? '' : 's'} that couldn’t be restored.`, 'error');
+    if (failed)
+      notify(
+        `Undo finished with ${failed} item${failed === 1 ? '' : 's'} that couldn’t be restored.`,
+        'error'
+      );
     else notify('Undone.', 'success');
   }
 
@@ -299,12 +345,20 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const failed = cookies.length - deleted.length;
     if (deleted.length) {
       const text =
-        label ?? (deleted.length === 1 ? `Deleted “${deleted[0]!.name}”` : `Deleted ${deleted.length} cookies`);
+        label ??
+        (deleted.length === 1
+          ? `Deleted “${deleted[0]!.name}”`
+          : `Deleted ${deleted.length} cookies`);
       const undoId = await pushUndo({ label: text, restore: deleted, remove: [] });
       const selected = get().selectedId;
-      if (selected && deleted.some((cookie) => getCookieIdentityKey(cookie) === selected)) set({ selectedId: null });
+      if (selected && deleted.some((cookie) => getCookieIdentityKey(cookie) === selected))
+        set({ selectedId: null });
       await refreshCookies();
-      notify(failed ? `${text}. ${failed} couldn’t be deleted.` : `${text}.`, failed ? 'error' : 'success', undoId);
+      notify(
+        failed ? `${text}. ${failed} couldn’t be deleted.` : `${text}.`,
+        failed ? 'error' : 'success',
+        undoId
+      );
     } else {
       notify('Nothing could be deleted.', 'error');
     }
@@ -329,7 +383,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
     }
     const imported = created.length + overwritten.length;
     if (imported) {
-      const undoId = await pushUndo({ label: `Imported ${imported} cookies`, restore: overwritten, remove: created });
+      const undoId = await pushUndo({
+        label: `Imported ${imported} cookies`,
+        restore: overwritten,
+        remove: created
+      });
       await refreshCookies();
       notify(
         `Imported ${imported} cookie${imported === 1 ? '' : 's'}${plan.invalidCount + failed ? `, skipped ${plan.invalidCount + failed}` : ''}.`,
@@ -346,7 +404,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     try {
       if (target === 'clipboard') {
         const ok = await services.copy(JSON.stringify(payload, null, 2));
-        notify(ok ? `Copied ${what}.` : 'The clipboard is not available.', ok ? 'success' : 'error');
+        notify(
+          ok ? `Copied ${what}.` : 'The clipboard is not available.',
+          ok ? 'success' : 'error'
+        );
       } else {
         const saved = await services.download(filename, payload);
         if (saved) notify(`Saved ${what}.`, 'success');
@@ -358,7 +419,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   function exportCookies(cookies: Cookie[], target: ExportTarget) {
     const label = get().siteMode === 'site' ? get().tab.domain : 'all-sites';
-    return deliver(target, mapCookiesForExport(cookies), buildExportFilename('cookies', label), `${cookies.length} cookie${cookies.length === 1 ? '' : 's'}`);
+    return deliver(
+      target,
+      mapCookiesForExport(cookies),
+      buildExportFilename('cookies', label),
+      `${cookies.length} cookie${cookies.length === 1 ? '' : 's'}`
+    );
   }
 
   // ── web storage ────────────────────────────────────────────
@@ -372,16 +438,24 @@ export function createAppController(store: Store<AppState>, services: Services) 
     return { tabId: tab.id, area: storage.area };
   }
 
-  async function saveStorageEntry(key: string, value: string, originalKey: string | null): Promise<boolean> {
+  async function saveStorageEntry(
+    key: string,
+    value: string,
+    originalKey: string | null
+  ): Promise<boolean> {
     const target = requireStorageTarget();
     if (!target) return false;
     const entries = get().storage.entries;
     const previous = entries.find((entry) => entry.key === (originalKey ?? key));
-    const overwritten = originalKey !== key ? entries.find((entry) => entry.key === key) : undefined;
+    const overwritten =
+      originalKey !== key ? entries.find((entry) => entry.key === key) : undefined;
     try {
       await services.pageStorage.set(target.tabId, target.area, key, value);
-      if (originalKey && originalKey !== key) await services.pageStorage.remove(target.tabId, target.area, originalKey);
-      const restore = [previous, overwritten].filter((entry): entry is StorageEntry => Boolean(entry));
+      if (originalKey && originalKey !== key)
+        await services.pageStorage.remove(target.tabId, target.area, originalKey);
+      const restore = [previous, overwritten].filter((entry): entry is StorageEntry =>
+        Boolean(entry)
+      );
       const undoId = await pushUndo({
         label: previous ? `Edited “${key}”` : `Added “${key}”`,
         restore: [],
@@ -409,7 +483,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
     try {
       for (const key of keys) await services.pageStorage.remove(target.tabId, target.area, key);
       const text = keys.length === 1 ? `Deleted “${keys[0]}”` : `Deleted ${keys.length} items`;
-      const undoId = await pushUndo({ label: text, restore: [], remove: [], storage: { ...target, set: entries, remove: [] } });
+      const undoId = await pushUndo({
+        label: text,
+        restore: [],
+        remove: [],
+        storage: { ...target, set: entries, remove: [] }
+      });
       if (keys.includes(get().selectedId ?? '')) set({ selectedId: null });
       await loadStorage(target.area);
       notify(`${text}.`, 'success', undoId);
@@ -434,7 +513,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     try {
       const incoming = parseStorageImportPayload(payload);
       const existing = new Map(get().storage.entries.map((entry) => [entry.key, entry]));
-      for (const entry of incoming) await services.pageStorage.set(target.tabId, target.area, entry.key, entry.value);
+      for (const entry of incoming)
+        await services.pageStorage.set(target.tabId, target.area, entry.key, entry.value);
       const undoId = await pushUndo({
         label: `Imported ${incoming.length} items`,
         restore: [],
@@ -446,7 +526,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
         }
       });
       await loadStorage(target.area);
-      notify(`Imported ${incoming.length} item${incoming.length === 1 ? '' : 's'}.`, 'success', undoId);
+      notify(
+        `Imported ${incoming.length} item${incoming.length === 1 ? '' : 's'}.`,
+        'success',
+        undoId
+      );
     } catch (error) {
       fail(error, 'Import failed.');
     }
@@ -491,7 +575,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
   }
 
   function findProfileByName(name: string) {
-    return get().profiles.find((profile) => profile.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
+    return (
+      get().profiles.find((profile) => profile.name.toLowerCase() === name.trim().toLowerCase()) ??
+      null
+    );
   }
 
   /** Captures the current site's cookies and storage (or all sites' cookies). */
@@ -545,12 +632,15 @@ export function createAppController(store: Store<AppState>, services: Services) 
       const before = await readAreaQuietly('localStorage');
       const beforeMap = new Map(before.map((entry) => [entry.key, entry]));
       try {
-        for (const entry of profile.localStorageEntries) await services.pageStorage.set(tab.id, 'localStorage', entry.key, entry.value);
+        for (const entry of profile.localStorageEntries)
+          await services.pageStorage.set(tab.id, 'localStorage', entry.key, entry.value);
         storageUndo = {
           tabId: tab.id,
           area: 'localStorage',
           set: profile.localStorageEntries.flatMap((entry) => beforeMap.get(entry.key) ?? []),
-          remove: profile.localStorageEntries.filter((entry) => !beforeMap.has(entry.key)).map((entry) => entry.key)
+          remove: profile.localStorageEntries
+            .filter((entry) => !beforeMap.has(entry.key))
+            .map((entry) => entry.key)
         };
       } catch {
         failed += 1;
@@ -576,7 +666,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
     try {
       const { profile } = parseProfileImportPayload(payload);
       const existing = findProfileByName(profile.name);
-      const record = existing ? { ...profile, id: existing.id, createdAt: existing.createdAt } : profile;
+      const record = existing
+        ? { ...profile, id: existing.id, createdAt: existing.createdAt }
+        : profile;
       await saveProfiles([record, ...get().profiles.filter((item) => item.id !== record.id)]);
       notify(`Imported profile “${record.name}”.`, 'success');
       return record;
@@ -589,7 +681,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
   function exportProfile(id: string, target: ExportTarget) {
     const profile = get().profiles.find((item) => item.id === id);
     if (!profile) return Promise.resolve();
-    return deliver(target, createProfileExportPayload(profile), buildExportFilename('profile', profile.name), `profile “${profile.name}”`);
+    return deliver(
+      target,
+      createProfileExportPayload(profile),
+      buildExportFilename('profile', profile.name),
+      `profile “${profile.name}”`
+    );
   }
 
   async function diffProfile(id: string) {
@@ -612,13 +709,51 @@ export function createAppController(store: Store<AppState>, services: Services) 
     return ok;
   }
 
+  /**
+   * Async actions are called fire-and-forget from the UI. A failure (a tab
+   * closed mid-read, storage quota, a browser refusal) becomes an error
+   * toast instead of an unhandled rejection.
+   */
+  function guard<A extends unknown[], R>(action: (...args: A) => Promise<R>) {
+    return async (...args: A): Promise<R | undefined> => {
+      try {
+        return await action(...args);
+      } catch (error) {
+        fail(error, 'Something went wrong. Try again.');
+        return undefined;
+      }
+    };
+  }
+
+  const safe = {
+    refreshTab: guard(refreshTab),
+    refreshCookies: guard(refreshCookies),
+    refreshAccess: guard(refreshAccess),
+    afterAccessChange: guard(afterAccessChange),
+    requestAccess: guard(requestAccess),
+    loadStorage: guard(loadStorage),
+    undo: guard(undo),
+    saveCookie: guard(saveCookie),
+    deleteCookies: guard(deleteCookies),
+    importCookies: guard(importCookies),
+    exportCookies: guard(exportCookies),
+    saveStorageEntry: guard(saveStorageEntry),
+    removeStorageEntries: guard(removeStorageEntries),
+    importStorage: guard(importStorage),
+    exportStorage: guard(exportStorage),
+    saveProfile: guard(saveProfile),
+    deleteProfile: guard(deleteProfile),
+    applyProfile: guard(applyProfile),
+    importProfile: guard(importProfile),
+    exportProfile: guard(exportProfile),
+    diffProfile: guard(diffProfile),
+    copy: guard(copy)
+  };
+
   return {
+    // start rejects on purpose: the entry point shows a startup error.
     start,
-    refreshTab,
-    refreshCookies,
-    refreshAccess,
-    requestAccess,
-    loadStorage,
+    ...safe,
     setScope,
     setSiteMode,
     setSearch,
@@ -628,26 +763,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     close,
     notify,
     dismissNotice,
-    undo,
     toggleCookiePin,
-    saveCookie,
-    deleteCookies,
-    importCookies,
-    exportCookies,
-    saveStorageEntry,
-    removeStorageEntries,
     toggleStoragePin,
-    importStorage,
-    exportStorage,
-    saveProfile,
-    deleteProfile,
-    applyProfile,
-    importProfile,
-    exportProfile,
-    diffProfile,
     findProfileByName,
-    setMask,
-    copy
+    setMask
   };
 }
 

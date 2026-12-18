@@ -1,11 +1,29 @@
 import { memo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { getCookieIdentityKey, getCookiePartitionSite, isCookiePinned } from '../../../app/cookie-data.js';
+import {
+  getCookieIdentityKey,
+  getCookiePartitionSite,
+  isCookiePinned
+} from '../../../app/cookie-data.js';
 import { CopyButton } from '../../components/value/CopyButton';
 import { KindIcons } from '../../components/value/icons';
-import { hasPolicyIssue, selectVisibleCookies, selectVisibleStorage, storagePinKey } from '../../state/selectors';
+import {
+  hasPolicyIssue,
+  selectVisibleCookies,
+  selectVisibleStorage,
+  storagePinKey
+} from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
-import { byteSize, cookieKind, expiresSoon, formatBytes, hostOf, maskValue, shortExpiry, valueTag } from '../format';
+import {
+  byteSize,
+  cookieKind,
+  expiresSoon,
+  formatBytes,
+  hostOf,
+  maskValue,
+  shortExpiry,
+  valueTag
+} from '../format';
 
 /** Arrow keys move between rows; C copies the focused row's value. */
 function onListKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -59,8 +77,15 @@ interface RowProps {
 const Row = memo(function Row(props: RowProps) {
   return (
     <li className="p-row" data-id={props.id}>
-      {props.changedAt !== undefined ? <span key={props.changedAt} className="p-row-flash" aria-hidden="true" /> : null}
-      <button type="button" className="p-row-main" onClick={props.onOpen} aria-label={`${props.name}${props.pinned ? ', pinned' : ''}`}>
+      {props.changedAt !== undefined ? (
+        <span key={props.changedAt} className="p-row-flash" aria-hidden="true" />
+      ) : null}
+      <button
+        type="button"
+        className="p-row-main"
+        onClick={props.onOpen}
+        aria-label={`${props.name}${props.pinned ? ', pinned' : ''}`}
+      >
         <span className="p-row-icon" aria-hidden="true">
           {props.icon}
           {props.pinned ? <span className="p-pin-dot" /> : null}
@@ -81,7 +106,12 @@ const Row = memo(function Row(props: RowProps) {
           {props.meta}
         </span>
       </button>
-      <CopyButton className="p-row-copy" text={props.copyText} label={`Copy value of ${props.name}`} onCopied={props.onCopied} />
+      <CopyButton
+        className="p-row-copy"
+        text={props.copyText}
+        label={`Copy value of ${props.name}`}
+        onCopied={props.onCopied}
+      />
     </li>
   );
 });
@@ -100,7 +130,8 @@ export function CookieList() {
   const siteMode = useAppState((s) => s.siteMode);
   const changedAt = useAppState((s) => s.changedAt);
   const now = useNow();
-  const onCopied = (label: string) => controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
+  const onCopied = (label: string) =>
+    controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
 
   return (
     <ul className="p-list" aria-label="Cookies" onKeyDown={onListKeyDown}>
@@ -121,7 +152,9 @@ export function CookieList() {
             tags={tags}
             preview={mask ? maskValue(cookie.value) : cookie.value}
             meta={siteMode === 'all' ? hostOf(cookie) : shortExpiry(cookie, now)}
-            {...(siteMode !== 'all' && expiresSoon(cookie, now) ? { metaTone: 'warn' as const } : {})}
+            {...(siteMode !== 'all' && expiresSoon(cookie, now)
+              ? { metaTone: 'warn' as const }
+              : {})}
             pinned={isCookiePinned(pins, cookie)}
             issue={hasPolicyIssue(cookie)}
             changedAt={changedAt[id]}
@@ -142,10 +175,15 @@ export function StorageList() {
   const origin = useAppState((s) => s.storage.origin);
   const pins = useAppState((s) => s.storagePins);
   const mask = useAppState((s) => s.settings.mask);
-  const onCopied = (label: string) => controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
+  const onCopied = (label: string) =>
+    controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
 
   return (
-    <ul className="p-list" aria-label={area === 'sessionStorage' ? 'Session storage' : 'Local storage'} onKeyDown={onListKeyDown}>
+    <ul
+      className="p-list"
+      aria-label={area === 'sessionStorage' ? 'Session storage' : 'Local storage'}
+      onKeyDown={onListKeyDown}
+    >
       {entries.map((entry) => {
         const tag = mask ? null : valueTag(entry.value);
         return (

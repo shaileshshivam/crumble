@@ -13,11 +13,14 @@ function DiffView({ diff }: { diff: Diff }) {
     ['Session storage', diff.sessionStorage]
   ] as const;
   const { added, removed, changed } = diff.summary;
-  if (added + removed + changed === 0) return <p className="p-dialog-text">Matches the current site exactly.</p>;
+  if (added + removed + changed === 0)
+    return <p className="p-dialog-text">Matches the current site exactly.</p>;
   return (
     <div className="p-diff">
       <p className="p-dialog-text">
-        Compared with now: <span className="p-diff-add">{added} new</span>, <span className="p-diff-del">{removed} missing</span>, <span className="p-diff-chg">{changed} changed</span>.
+        Compared with now: <span className="p-diff-add">{added} new</span>,{' '}
+        <span className="p-diff-del">{removed} missing</span>,{' '}
+        <span className="p-diff-chg">{changed} changed</span>.
       </p>
       {sections.map(([label, section]) =>
         section.added.length + section.removed.length + section.changed.length ? (
@@ -60,8 +63,9 @@ function ProfileRow({ profile, now }: { profile: ProfileRecord; now: number }) {
         <div className="p-profile-text">
           <span className="p-profile-name">{profile.name}</span>
           <span className="p-faint">
-            {profile.cookies.length} cookies · {profile.localStorageEntries.length + profile.sessionStorageEntries.length} storage · saved{' '}
-            {relativeTime(new Date(profile.updatedAt).getTime(), now)}
+            {profile.cookies.length} cookies ·{' '}
+            {profile.localStorageEntries.length + profile.sessionStorageEntries.length} storage ·
+            saved {relativeTime(new Date(profile.updatedAt).getTime(), now)}
           </span>
         </div>
         <button
@@ -76,15 +80,29 @@ function ProfileRow({ profile, now }: { profile: ProfileRecord; now: number }) {
         </button>
       </div>
       <div className="p-profile-actions">
-        <button type="button" className="p-link-btn" onClick={async () => setDiff(diff ? null : await controller.diffProfile(profile.id))}>
+        <button
+          type="button"
+          className="p-link-btn"
+          onClick={async () =>
+            setDiff(diff ? null : ((await controller.diffProfile(profile.id)) ?? null))
+          }
+        >
           {diff ? 'Hide comparison' : 'Compare'}
         </button>
-        <button type="button" className="p-link-btn" onClick={() => void controller.exportProfile(profile.id, 'file')}>
+        <button
+          type="button"
+          className="p-link-btn"
+          onClick={() => void controller.exportProfile(profile.id, 'file')}
+        >
           Export
         </button>
         {confirming ? (
           <>
-            <button type="button" className="p-link-btn is-danger" onClick={() => void controller.deleteProfile(profile.id)}>
+            <button
+              type="button"
+              className="p-link-btn is-danger"
+              onClick={() => void controller.deleteProfile(profile.id)}
+            >
               Confirm delete
             </button>
             <button type="button" className="p-link-btn" onClick={() => setConfirming(false)}>
@@ -92,7 +110,11 @@ function ProfileRow({ profile, now }: { profile: ProfileRecord; now: number }) {
             </button>
           </>
         ) : (
-          <button type="button" className="p-link-btn is-danger" onClick={() => setConfirming(true)}>
+          <button
+            type="button"
+            className="p-link-btn is-danger"
+            onClick={() => setConfirming(true)}
+          >
             Delete
           </button>
         )}
@@ -120,8 +142,9 @@ export function ProfilesDialog() {
   return (
     <Dialog title="Profiles" wide onClose={() => controller.close()}>
       <p className="p-dialog-text">
-        A profile is a snapshot of {siteMode === 'all' ? 'every site’s cookies' : `${tab.domain}’s cookies`} and this page’s storage. Apply it later to switch accounts or restore a
-        test state.
+        A profile is a snapshot of{' '}
+        {siteMode === 'all' ? 'every site’s cookies' : `${tab.domain}’s cookies`} and this page’s
+        storage. Apply it later to switch accounts or restore a test state.
       </p>
       <form
         className="p-import-row"
@@ -130,12 +153,20 @@ export function ProfilesDialog() {
           void save();
         }}
       >
-        <input className="p-input" aria-label="Profile name" placeholder="Name, e.g. Admin account" value={name} onChange={(event) => setName(event.target.value)} />
+        <input
+          className="p-input"
+          aria-label="Profile name"
+          placeholder="Name, e.g. Admin account"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
         <button type="submit" className="p-btn is-primary" disabled={!name.trim()}>
           {existing ? 'Update' : 'Save'}
         </button>
       </form>
-      {existing ? <p className="p-field-hint">“{existing.name}” exists and will be updated.</p> : null}
+      {existing ? (
+        <p className="p-field-hint">“{existing.name}” exists and will be updated.</p>
+      ) : null}
       {profiles.length ? (
         <ul className="p-profiles">
           {profiles.map((profile) => (

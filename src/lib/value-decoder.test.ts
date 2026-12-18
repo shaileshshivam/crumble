@@ -107,7 +107,13 @@ describe('decodeValue — scalars and identifiers', () => {
   });
 
   it('does not mistake ids and words for base64', () => {
-    for (const value of ['f3a9c27e1b8d4e6a9c05d7b2e4f18a63', 'preferred', 'v1.c9e2f0a17b', 'xlg', 'light']) {
+    for (const value of [
+      'f3a9c27e1b8d4e6a9c05d7b2e4f18a63',
+      'preferred',
+      'v1.c9e2f0a17b',
+      'xlg',
+      'light'
+    ]) {
       const decoded = decodeValue(value);
       expect(decoded.steps).not.toContain('base64');
       expect(decoded.steps).not.toContain('base64url');
@@ -115,7 +121,11 @@ describe('decodeValue — scalars and identifiers', () => {
   });
 
   it('decodes URL-encoded text and finds timestamps inside ids', () => {
-    expect(decodeValue('Asia%2FCalcutta')).toMatchObject({ kind: 'text', steps: ['url'], text: 'Asia/Calcutta' });
+    expect(decodeValue('Asia%2FCalcutta')).toMatchObject({
+      kind: 'text',
+      steps: ['url'],
+      text: 'Asia/Calcutta'
+    });
     const octo = decodeValue('GH1.1.379683006.1796070991', { nowMs: NOW });
     expect(octo.hints[0]?.label).toBe('Contains a timestamp');
     expect(octo.hints[0]?.timestampMs).toBe(1796070991000);

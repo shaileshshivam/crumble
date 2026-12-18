@@ -1,4 +1,8 @@
-import { getCookieIdentityKey, isCookiePinned, cookieMatchesSearch } from '../../app/cookie-data.js';
+import {
+  getCookieIdentityKey,
+  isCookiePinned,
+  cookieMatchesSearch
+} from '../../app/cookie-data.js';
 import { isCookieInCurrentDomain } from '../../app/domain-context.js';
 import { evaluateCookiePolicies } from '../../app/policy-checks.js';
 import { createSelector } from '../core/store';
@@ -10,7 +14,9 @@ import type { AppState, CookieFilter } from './app-state';
 export const selectScopedCookies = createSelector(
   (s: AppState) => [s.cookies, s.siteMode, s.tab.domain] as const,
   (cookies, siteMode, domain): Cookie[] =>
-    siteMode === 'all' ? cookies : cookies.filter((cookie) => isCookieInCurrentDomain(cookie, domain))
+    siteMode === 'all'
+      ? cookies
+      : cookies.filter((cookie) => isCookieInCurrentDomain(cookie, domain))
 );
 
 const issueCache = new WeakMap<Cookie, boolean>();
@@ -23,7 +29,11 @@ export function hasPolicyIssue(cookie: Cookie): boolean {
   return cached;
 }
 
-function matchesFilter(cookie: Cookie, filter: CookieFilter, pins: Record<string, boolean>): boolean {
+function matchesFilter(
+  cookie: Cookie,
+  filter: CookieFilter,
+  pins: Record<string, boolean>
+): boolean {
   switch (filter) {
     case 'pinned':
       return isCookiePinned(pins, cookie);
@@ -49,7 +59,8 @@ export const selectVisibleCookies = createSelector(
   (cookies, search, filter, pins, siteMode): Cookie[] => {
     const term = search.trim().toLowerCase();
     const filtered = cookies.filter(
-      (cookie) => (term === '' || cookieMatchesSearch(cookie, term)) && matchesFilter(cookie, filter, pins)
+      (cookie) =>
+        (term === '' || cookieMatchesSearch(cookie, term)) && matchesFilter(cookie, filter, pins)
     );
     const pinned = new Map(filtered.map((cookie) => [cookie, isCookiePinned(pins, cookie)]));
     const host = (cookie: Cookie) => cookie.domain.replace(/^\./, '');
@@ -66,7 +77,13 @@ export const selectVisibleCookies = createSelector(
 export const selectFilterCounts = createSelector(
   (s: AppState) => [selectScopedCookies(s), s.cookiePins] as const,
   (cookies, pins): Record<CookieFilter, number> => {
-    const counts: Record<CookieFilter, number> = { all: cookies.length, pinned: 0, session: 0, issues: 0, partitioned: 0 };
+    const counts: Record<CookieFilter, number> = {
+      all: cookies.length,
+      pinned: 0,
+      session: 0,
+      issues: 0,
+      partitioned: 0
+    };
     for (const cookie of cookies) {
       if (matchesFilter(cookie, 'pinned', pins)) counts.pinned += 1;
       if (matchesFilter(cookie, 'session', pins)) counts.session += 1;
@@ -83,12 +100,19 @@ export function storagePinKey(area: string, origin: string, key: string): string
 }
 
 export const selectVisibleStorage = createSelector(
-  (s: AppState) => [s.storage.entries, s.storage.area, s.storage.origin, s.search, s.storagePins] as const,
+  (s: AppState) =>
+    [s.storage.entries, s.storage.area, s.storage.origin, s.search, s.storagePins] as const,
   (entries, area, origin, search, pins): StorageEntry[] => {
     const term = search.trim().toLowerCase();
-    const isPinned = (entry: StorageEntry) => Boolean(pins[storagePinKey(area ?? '', origin, entry.key)]);
+    const isPinned = (entry: StorageEntry) =>
+      Boolean(pins[storagePinKey(area ?? '', origin, entry.key)]);
     return entries
-      .filter((entry) => term === '' || entry.key.toLowerCase().includes(term) || entry.value.toLowerCase().includes(term))
+      .filter(
+        (entry) =>
+          term === '' ||
+          entry.key.toLowerCase().includes(term) ||
+          entry.value.toLowerCase().includes(term)
+      )
       .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || a.key.localeCompare(b.key));
   }
 );

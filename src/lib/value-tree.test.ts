@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, defaultExpanded, formatPath, nodeCopyText, nodeEntryText, nodePreview } from './value-tree';
+import {
+  buildTree,
+  defaultExpanded,
+  formatPath,
+  nodeCopyText,
+  nodeEntryText,
+  nodePreview
+} from './value-tree';
 
 const sample = {
   user: { name: 'Ada', roles: ['admin', 'dev'], 'display name': 'A. L.' },
@@ -51,7 +58,11 @@ describe('value-tree', () => {
   it('decodes JSON and JWTs nested inside string leaves', () => {
     const header = Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url');
     const payload = Buffer.from('{"sub":"x"}').toString('base64url');
-    const { root } = buildTree({ prefs: '{"theme":"dark"}', token: `${header}.${payload}.`, plain: 'hello world' });
+    const { root } = buildTree({
+      prefs: '{"theme":"dark"}',
+      token: `${header}.${payload}.`,
+      plain: 'hello world'
+    });
     expect(root.children[0]!.embedded?.kind).toBe('json');
     expect(root.children[1]!.embedded?.kind).toBe('jwt');
     expect(root.children[2]!.embedded).toBeNull();

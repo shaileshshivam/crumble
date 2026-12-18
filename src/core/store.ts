@@ -56,7 +56,11 @@ export function createSelector<T, I extends readonly unknown[], R>(
   let lastResult: R;
   return (state: T) => {
     const next = inputs(state);
-    if (lastInputs && next.length === lastInputs.length && next.every((value, i) => Object.is(value, lastInputs![i]))) {
+    if (
+      lastInputs &&
+      next.length === lastInputs.length &&
+      next.every((value, i) => Object.is(value, lastInputs![i]))
+    ) {
       return lastResult;
     }
     lastInputs = next;

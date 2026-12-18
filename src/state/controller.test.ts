@@ -5,19 +5,39 @@ import { createCookieService } from '../services/cookies';
 import { createPageStorageService } from '../services/page-storage';
 import { createPersistence } from '../services/persistence';
 import { createTabService } from '../services/tabs';
-import { createFakeCookies, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import {
+  createFakeCookies,
+  createFakeScripting,
+  createFakeTabs,
+  createMemoryArea,
+  immediate,
+  makeCookie
+} from '../test/fakes';
 import { createInitialState } from './app-state';
 import { createAppController } from './controller';
 import { selectFilterCounts, selectVisibleCookies, selectVisibleStorage } from './selectors';
 
-async function setup(cookies = [
-  makeCookie({ name: 'sid', domain: 'app.example.com', value: 'abc' }),
-  makeCookie({ name: 'pref', domain: '.example.com', value: 'dark', expirationDate: 4_000_000_000 }),
-  makeCookie({ name: 'other', domain: 'other.com', value: '1' })
-]) {
+async function setup(
+  cookies = [
+    makeCookie({ name: 'sid', domain: 'app.example.com', value: 'abc' }),
+    makeCookie({
+      name: 'pref',
+      domain: '.example.com',
+      value: 'dark',
+      expirationDate: 4_000_000_000
+    }),
+    makeCookie({ name: 'other', domain: 'other.com', value: '1' })
+  ]
+) {
   const fakeCookies = createFakeCookies(cookies);
   const fakeScripting = createFakeScripting({
-    0: { origin: 'https://app.example.com', local: [{ key: 'theme', value: 'dark' }, { key: 'token', value: '{"a":1}' }] }
+    0: {
+      origin: 'https://app.example.com',
+      local: [
+        { key: 'theme', value: 'dark' },
+        { key: 'token', value: '{"a":1}' }
+      ]
+    }
   });
   const tabs = createFakeTabs();
   const local = createMemoryArea();
@@ -35,7 +55,18 @@ async function setup(cookies = [
     now: () => 1_800_000_000_000
   });
   const stop = await controller.start();
-  return { store, controller, fakeCookies, fakeScripting, tabs, local, session, download, copy, stop };
+  return {
+    store,
+    controller,
+    fakeCookies,
+    fakeScripting,
+    tabs,
+    local,
+    session,
+    download,
+    copy,
+    stop
+  };
 }
 
 const names = (store: ReturnType<typeof createStore<ReturnType<typeof createInitialState>>>) =>
@@ -120,7 +151,9 @@ describe('app controller', () => {
   it('exports to a file or the clipboard', async () => {
     const { store, controller, download, copy } = await setup();
     await controller.exportCookies(selectVisibleCookies(store.getState()), 'file');
-    const [[filename, payload]] = download.mock.calls as unknown as [[string, Array<{ name: string }>]];
+    const [[filename, payload]] = download.mock.calls as unknown as [
+      [string, Array<{ name: string }>]
+    ];
     expect(filename).toMatch(/^crumble-cookies-app\.example\.com-.*\.json$/);
     expect(payload.map((c) => c.name)).toEqual(['pref', 'sid']);
     await controller.exportCookies([], 'clipboard');
@@ -188,5 +221,21 @@ describe('app controller', () => {
     const { stop, fakeCookies } = await setup();
     stop();
     expect(fakeCookies.listenerCount()).toBe(0);
+  });
+});
+
+describe('app controller failures', () => {
+  it('turns a failing action into an error toast instead of a rejection', async () => {
+    const { store, controller, local } = await setup();
+    local.set = async () => {
+      throw new Error('QUOTA_BYTES quota exceeded');
+    };
+    const profile = await controller.saveProfile('X');
+    expect(profile).toBeNull();
+    await expect(controller.deleteProfile('missing')).resolves.toBeUndefined();
+    expect(store.getState().notice).toMatchObject({
+      tone: 'error',
+      text: 'QUOTA_BYTES quota exceeded'
+    });
   });
 });

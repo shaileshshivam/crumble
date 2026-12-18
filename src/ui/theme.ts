@@ -42,7 +42,10 @@ function systemPrefersDark(): boolean {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const media =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
   media?.addEventListener?.('change', listener);
   return () => {
     listeners.delete(listener);

@@ -9,11 +9,13 @@ A Chrome extension that puts complete browser storage management at your fingert
 ## ✨ Features
 
 ### Read any value
+
 - **Decodes what cookies actually hold**: JWT (header, payload, expiry, unverified-signature note), JSON, form-encoded pairs, and values wrapped in URL encoding, base64/base64url, quotes, Express `j:`/`s:` or Rails `--digest` signing
 - **Tree, highlighted JSON and raw views**, with readable dates for `exp`/`iat`/`nbf` and timestamps found inside ids
 - **Copy anything**: every row, any subtree, a key, a `"key": value` entry, or its JSONPath / jq / JS path. A cookie copies as `name=value`, a `Cookie:` header, `Set-Cookie`, cURL or JSON
 
 ### Cookies
+
 - **This site or all sites**, following browser rules for host-only, domain and partitioned (CHIPS) cookies, plus the right cookie store in incognito
 - **Live**: changes made by the page appear immediately and briefly highlight
 - **Filters** with counts: pinned, session, issues, partitioned
@@ -21,9 +23,11 @@ A Chrome extension that puts complete browser storage management at your fingert
 - **Plain-language issue notes** (missing Secure, HttpOnly on sensitive names, unset SameSite)
 
 ### Web storage
+
 - localStorage and sessionStorage for the page, read on demand (no script runs in pages you don't inspect), including embedded frames
 
 ### Safety and workflow
+
 - **Undo** for edits, deletes, imports and profile changes (last 10, kept in memory only)
 - **Bulk delete** of what's shown, session cookies or unpinned cookies, with a preview
 - **Import/export** to a file or the clipboard; one import box detects cookies, storage or a profile
@@ -35,6 +39,7 @@ A Chrome extension that puts complete browser storage management at your fingert
 ## 🚀 Getting Started
 
 ### Prerequisites
+
 - **Node.js** ≥ 18
 - **npm** ≥ 9
 - **Google Chrome**
@@ -87,8 +92,12 @@ npm run build
 │   ├── test/fakes.ts    # In-memory Chrome APIs for tests and preview
 │   └── background.ts    # Opens the side panel
 ├── dev/preview.html     # The real panel with fake data (npm run preview:ui)
+├── e2e/                 # Playwright tests against the built extension
+├── scripts/             # Package validator, icon renderer
 ├── design-system/graphite.css   # Design tokens
-└── manifest.json
+├── manifest.json
+├── CHROMEWEBSTORE.md    # Store listing, permission reasons, privacy answers
+└── PRIVACY.md
 ```
 
 ---
@@ -102,26 +111,34 @@ Cool neutrals, ink for primary actions and a single ember accent (`#EA580C`) for
 ## 🧪 Testing
 
 ```bash
-npm test             # Unit, service, controller and panel tests
-npm run preview:ui   # The panel in a normal tab with fake Chrome data
-npm run quality      # Lint + test + type-check + build
+npm test               # Unit, service, controller and panel tests
+npm run test:coverage  # Same, with a coverage floor
+npm run test:e2e       # Build, load into Chromium, drive it on a real local site
+npm run preview:ui     # The panel in a normal tab with fake Chrome data
+npm run quality        # Lint + test + type-check + build + package checks
 ```
+
+`test:e2e` needs Playwright's Chromium once: `npx playwright install chromium`. It loads `dist/` as an unpacked extension, serves a local site that sets real cookies and storage, and checks listing, JWT decoding, editing, renaming, delete with undo, live updates, web storage and persistence. One run uses the package exactly as shipped (no site access yet); the rest pre-grant access, since automation can't click Chrome's permission prompt.
+
+The build fails if the package breaks a Web Store or Manifest V3 rule: wrong icon sizes, source maps, remote code, `eval`, inline scripts, or install-time access to all sites.
+
+For the panel pinned to one tab (handy next to a page in a full window): open `chrome-extension://<id>/index.html?tab=<tabId>`.
 
 ---
 
 ## ⌨️ Shortcuts
 
-| Key | Action |
-|---|---|
-| `Alt+Shift+C` | Open Crumble (change in `chrome://extensions/shortcuts`) |
-| `⌘K` / `Ctrl+K` | Command palette |
-| `/` | Search |
-| `↑` `↓` · `↵` | Move through rows · open |
-| `C` | Copy the focused row's value (in the value tree: `C` value, `P` path) |
-| `N` · `R` | New cookie or key · reload |
-| `1` `2` `3` | Cookies · Local · Session |
-| `⌘Z` / `Ctrl+Z` | Undo |
-| `Esc` | Back / close |
+| Key             | Action                                                                |
+| --------------- | --------------------------------------------------------------------- |
+| `Alt+Shift+C`   | Open Crumble (change in `chrome://extensions/shortcuts`)              |
+| `⌘K` / `Ctrl+K` | Command palette                                                       |
+| `/`             | Search                                                                |
+| `↑` `↓` · `↵`   | Move through rows · open                                              |
+| `C`             | Copy the focused row's value (in the value tree: `C` value, `P` path) |
+| `N` · `R`       | New cookie or key · reload                                            |
+| `1` `2` `3`     | Cookies · Local · Session                                             |
+| `⌘Z` / `Ctrl+Z` | Undo                                                                  |
+| `Esc`           | Back / close                                                          |
 
 ---
 
@@ -129,15 +146,15 @@ npm run quality      # Lint + test + type-check + build
 
 Crumble asks for site access only when you use it on a site. Install-time permissions don't include reading websites.
 
-| Permission | Reason |
-|---|---|
-| `cookies` | Read, write and delete cookies (for sites you've allowed) |
-| `tabs`, `activeTab` | Know which page the panel is for |
-| `scripting` | Read and edit that page's web storage on request |
-| `storage` | Keep pins, profiles and settings; undo history in session memory |
-| `sidePanel` | Show the panel |
-| `downloads` | Save exports |
-| `<all_urls>` *(optional)* | Requested per site, or for all sites, from the panel |
+| Permission                | Reason                                                           |
+| ------------------------- | ---------------------------------------------------------------- |
+| `cookies`                 | Read, write and delete cookies (for sites you've allowed)        |
+| `tabs`                    | Know which page the panel is for (its address)                   |
+| `scripting`               | Read and edit that page's web storage on request                 |
+| `storage`                 | Keep pins, profiles and settings; undo history in session memory |
+| `sidePanel`               | Show the panel                                                   |
+| `downloads`               | Save exports                                                     |
+| `<all_urls>` _(optional)_ | Requested per site, or for all sites, from the panel             |
 
 ---
 

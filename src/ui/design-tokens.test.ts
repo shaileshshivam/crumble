@@ -23,9 +23,14 @@ describe('Graphite tokens', () => {
   });
 
   it('dark theme overrides every colour token', () => {
-    const block = (selector: string) => graphite.slice(graphite.indexOf(selector)).split('}')[0] ?? '';
-    const light = [...block(':root {').matchAll(/(--g-[\w-]+)\s*:\s*(#|rgba|0 )/g)].map((m) => m[1]);
-    const dark = new Set([...block(":root[data-theme='dark']").matchAll(/(--g-[\w-]+)\s*:/g)].map((m) => m[1]));
+    const block = (selector: string) =>
+      graphite.slice(graphite.indexOf(selector)).split('}')[0] ?? '';
+    const light = [...block(':root {').matchAll(/(--g-[\w-]+)\s*:\s*(#|rgba|0 )/g)].map(
+      (m) => m[1]
+    );
+    const dark = new Set(
+      [...block(":root[data-theme='dark']").matchAll(/(--g-[\w-]+)\s*:/g)].map((m) => m[1])
+    );
     expect(light.filter((token) => !dark.has(token))).toEqual([]);
   });
 });

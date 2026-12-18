@@ -4,7 +4,14 @@ import { createPageStorageService, explainInjectionError, PageStorageError } fro
 import { createPersistence, KEYS, LEGACY_KEYS, migrateLegacy } from './persistence';
 import { createTabService, describeTab } from './tabs';
 import { createStore, createSelector } from '../core/store';
-import { createFakeCookies, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import {
+  createFakeCookies,
+  createFakeScripting,
+  createFakeTabs,
+  createMemoryArea,
+  immediate,
+  makeCookie
+} from '../test/fakes';
 
 describe('store', () => {
   it('notifies only on real changes and memoizes selectors', () => {
@@ -28,7 +35,11 @@ describe('store', () => {
 describe('cookie service', () => {
   it('merges partitioned cookies and tolerates browsers without CHIPS', async () => {
     const plain = makeCookie({ name: 'a', domain: 'x.com' });
-    const chip = makeCookie({ name: 'a', domain: 'x.com', partitionKey: { topLevelSite: 'https://top.com' } });
+    const chip = makeCookie({
+      name: 'a',
+      domain: 'x.com',
+      partitionKey: { topLevelSite: 'https://top.com' }
+    });
     const fake = createFakeCookies([plain, chip]);
     expect(await createCookieService(fake.api, () => undefined).getAll()).toHaveLength(2);
 
@@ -43,13 +54,20 @@ describe('cookie service', () => {
     const attempt = service.set({ name: 'x', value: '1', domain: 'x.com' });
     await expect(attempt).rejects.toBeInstanceOf(CookieOperationError);
     const quiet = createCookieService(fake.api, () => undefined);
-    await expect(quiet.remove({ name: 'missing', value: '', domain: 'x.com' })).rejects.toThrow(/could not be removed/);
+    await expect(quiet.remove({ name: 'missing', value: '', domain: 'x.com' })).rejects.toThrow(
+      /could not be removed/
+    );
   });
 
   it('keeps host-only cookies host-only when writing', async () => {
     const fake = createFakeCookies();
     const service = createCookieService(fake.api, () => undefined);
-    const written = await service.set({ name: 'h', value: '1', domain: 'app.x.com', hostOnly: true });
+    const written = await service.set({
+      name: 'h',
+      value: '1',
+      domain: 'app.x.com',
+      hostOnly: true
+    });
     expect(written.domain).toBe('app.x.com');
     expect(written.hostOnly).toBe(true);
     expect(fake.calls.set[0]).not.toHaveProperty('domain');
@@ -58,7 +76,11 @@ describe('cookie service', () => {
   it('batches change events and drops overwrite removals', async () => {
     const fake = createFakeCookies([makeCookie({ name: 'a', domain: 'x.com', value: '1' })]);
     const queued: Array<() => void> = [];
-    const service = createCookieService(fake.api, () => undefined, (flush) => queued.push(flush));
+    const service = createCookieService(
+      fake.api,
+      () => undefined,
+      (flush) => queued.push(flush)
+    );
     const listener = vi.fn();
     const stop = service.onChanged(listener);
 
@@ -67,7 +89,12 @@ describe('cookie service', () => {
     expect(queued).toHaveLength(1);
     queued[0]!();
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener.mock.calls[0]![0].map((c: { cookie: { name: string }; removed: boolean }) => [c.cookie.name, c.removed])).toEqual([
+    expect(
+      listener.mock.calls[0]![0].map((c: { cookie: { name: string }; removed: boolean }) => [
+        c.cookie.name,
+        c.removed
+      ])
+    ).toEqual([
       ['a', false],
       ['b', false]
     ]);
@@ -77,12 +104,19 @@ describe('cookie service', () => {
 
   it('applies change batches by full identity', () => {
     const a = makeCookie({ name: 'a', domain: 'x.com', value: '1' });
-    const chip = makeCookie({ name: 'a', domain: 'x.com', partitionKey: { topLevelSite: 'https://t.com' } });
+    const chip = makeCookie({
+      name: 'a',
+      domain: 'x.com',
+      partitionKey: { topLevelSite: 'https://t.com' }
+    });
     const updated = { ...a, value: '2' };
-    const result = applyCookieChanges([a, chip], [
-      { removed: false, cookie: updated, cause: 'explicit' },
-      { removed: true, cookie: chip, cause: 'explicit' }
-    ]);
+    const result = applyCookieChanges(
+      [a, chip],
+      [
+        { removed: false, cookie: updated, cause: 'explicit' },
+        { removed: true, cookie: chip, cause: 'explicit' }
+      ]
+    );
     expect(result.cookies).toEqual([updated]);
     expect(result.touched).toHaveLength(1);
   });
@@ -112,10 +146,14 @@ describe('page storage service', () => {
     await service.remove(1, 'sessionStorage', 'k');
     expect(fake.session()).toEqual({});
 
-    fake.failWith('Cannot access contents of url "https://x.com/". Extension manifest must request permission to access this host.');
+    fake.failWith(
+      'Cannot access contents of url "https://x.com/". Extension manifest must request permission to access this host.'
+    );
     await expect(service.read(1, 'localStorage')).rejects.toBeInstanceOf(PageStorageError);
     await expect(service.read(1, 'localStorage')).rejects.toThrow(/needs permission/);
-    expect(explainInjectionError(new Error('Cannot access a chrome:// URL'))).toMatch(/Browser pages/);
+    expect(explainInjectionError(new Error('Cannot access a chrome:// URL'))).toMatch(
+      /Browser pages/
+    );
   });
 });
 
@@ -126,7 +164,9 @@ describe('persistence', () => {
     const persistence = createPersistence(local, session);
     await persistence.saveCookiePins({ k: true });
     await persistence.saveSettings({ mask: true });
-    await persistence.saveUndo([{ id: 'u1', label: 'Deleted', createdAt: '', restore: [], remove: [] }]);
+    await persistence.saveUndo([
+      { id: 'u1', label: 'Deleted', createdAt: '', restore: [], remove: [] }
+    ]);
     const loaded = await persistence.load();
     expect(loaded.cookiePins).toEqual({ k: true });
     expect(loaded.settings.mask).toBe(true);
@@ -165,12 +205,16 @@ describe('persistence', () => {
 
 describe('tab service', () => {
   it('describes web and browser pages', () => {
-    expect(describeTab({ id: 2, url: 'https://a.example.com/x' } as chrome.tabs.Tab)).toMatchObject({
-      domain: 'a.example.com',
-      origin: 'https://a.example.com',
-      isWebPage: true
-    });
-    expect(describeTab({ id: 2, url: 'chrome://settings' } as chrome.tabs.Tab).isWebPage).toBe(false);
+    expect(describeTab({ id: 2, url: 'https://a.example.com/x' } as chrome.tabs.Tab)).toMatchObject(
+      {
+        domain: 'a.example.com',
+        origin: 'https://a.example.com',
+        isWebPage: true
+      }
+    );
+    expect(describeTab({ id: 2, url: 'chrome://settings' } as chrome.tabs.Tab).isWebPage).toBe(
+      false
+    );
   });
 
   it('signals navigation of the active tab', () => {
@@ -189,5 +233,28 @@ describe('tab service', () => {
     const flush = vi.fn();
     immediate(flush);
     expect(flush).toHaveBeenCalled();
+  });
+});
+
+describe('pinned tab service', () => {
+  it('follows only its own tab', async () => {
+    const { createPinnedTabService, pinnedTabIdFrom } = await import('./tabs');
+    const tabs = createFakeTabs({ id: 7, url: 'https://a.com/' });
+    const service = createPinnedTabService(7, {
+      ...tabs.api,
+      get: async () => ({ id: 7, url: 'https://a.com/' }) as chrome.tabs.Tab
+    });
+    expect((await service.getActiveTab()).domain).toBe('a.com');
+    const listener = vi.fn();
+    service.onActiveTabChanged(listener);
+    tabs.navigate('https://a.com/next');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(pinnedTabIdFrom('?tab=12')).toBe(12);
+    expect(pinnedTabIdFrom('?tab=abc')).toBeNull();
+    const gone = createPinnedTabService(9, {
+      ...tabs.api,
+      get: async () => Promise.reject(new Error('No tab'))
+    });
+    expect((await gone.getActiveTab()).isWebPage).toBe(false);
   });
 });

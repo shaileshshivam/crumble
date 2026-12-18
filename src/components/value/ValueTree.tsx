@@ -31,9 +31,19 @@ interface VisibleRow {
   embeddedOpen: boolean;
 }
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short'
+});
 
-export function ValueTree({ data, label, onCopied, nowMs, initialDepth = 2, expandSignal = 0 }: ValueTreeProps) {
+export function ValueTree({
+  data,
+  label,
+  onCopied,
+  nowMs,
+  initialDepth = 2,
+  expandSignal = 0
+}: ValueTreeProps) {
   const { root, truncated } = useMemo(
     () => buildTree(data, nowMs === undefined ? {} : { nowMs }),
     [data, nowMs]
@@ -72,7 +82,10 @@ export function ValueTree({ data, label, onCopied, nowMs, initialDepth = 2, expa
     return rows;
   }, [topLevel, expanded, embeddedOpen]);
 
-  const activeId = focusedId && visible.some((row) => row.node.id === focusedId) ? focusedId : visible[0]?.node.id ?? null;
+  const activeId =
+    focusedId && visible.some((row) => row.node.id === focusedId)
+      ? focusedId
+      : (visible[0]?.node.id ?? null);
 
   const toggle = useCallback((id: string, open?: boolean) => {
     setExpanded((prev) => {
@@ -195,7 +208,11 @@ export function ValueTree({ data, label, onCopied, nowMs, initialDepth = 2, expa
           label={label}
         />
       ))}
-      {truncated ? <div className="vt-note">Large value: showing the first 5,000 entries. Copy the raw value to see everything.</div> : null}
+      {truncated ? (
+        <div className="vt-note">
+          Large value: showing the first 5,000 entries. Copy the raw value to see everything.
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -251,7 +268,11 @@ function TreeRow({
       onFocus={onFocus}
       onKeyDown={onKeyDown}
     >
-      <div className="vt-line" style={{ paddingLeft: indent }} onClick={isContainer ? onToggle : undefined}>
+      <div
+        className="vt-line"
+        style={{ paddingLeft: indent }}
+        onClick={isContainer ? onToggle : undefined}
+      >
         <span className={`vt-chevron${isContainer ? '' : ' is-leaf'}${expanded ? ' is-open' : ''}`}>
           {isContainer ? <ChevronIcon size={11} /> : null}
         </span>
@@ -314,7 +335,11 @@ function TreeRow({
       {node.embedded && embeddedOpen && node.embedded.data !== undefined ? (
         <div className="vt-nested" style={{ marginLeft: indent + 18 }}>
           <ValueTree
-            data={node.embedded.kind === 'jwt' && node.embedded.jwt ? node.embedded.jwt.payload : node.embedded.data}
+            data={
+              node.embedded.kind === 'jwt' && node.embedded.jwt
+                ? node.embedded.jwt.payload
+                : node.embedded.data
+            }
             label={`${label}, ${String(node.key)} decoded`}
             initialDepth={1}
             {...(onCopied ? { onCopied } : {})}
@@ -342,7 +367,15 @@ function PrimitiveValue({ node }: { node: TreeNode }) {
   }
 }
 
-function RowMenu({ node, onClose, onCopy }: { node: TreeNode; onClose: () => void; onCopy: (text: string, message: string) => void }) {
+function RowMenu({
+  node,
+  onClose,
+  onCopy
+}: {
+  node: TreeNode;
+  onClose: () => void;
+  onCopy: (text: string, message: string) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -362,12 +395,30 @@ function RowMenu({ node, onClose, onCopy }: { node: TreeNode; onClose: () => voi
   }, [onClose]);
 
   const items: Array<{ label: string; text: string; hint: string }> = [];
-  if (typeof node.key === 'string') items.push({ label: 'Copy key', text: node.key, hint: node.key });
-  items.push({ label: 'Copy value', text: nodeCopyText(node), hint: node.children.length ? 'JSON' : '' });
-  if (typeof node.key === 'string') items.push({ label: 'Copy "key": value', text: nodeEntryText(node), hint: '' });
-  items.push({ label: 'Copy path', text: formatPath(node.path, 'jsonpath'), hint: formatPath(node.path, 'jsonpath') });
-  items.push({ label: 'Copy jq path', text: formatPath(node.path, 'jq'), hint: formatPath(node.path, 'jq') });
-  items.push({ label: 'Copy JS accessor', text: formatPath(node.path, 'js'), hint: formatPath(node.path, 'js') });
+  if (typeof node.key === 'string')
+    items.push({ label: 'Copy key', text: node.key, hint: node.key });
+  items.push({
+    label: 'Copy value',
+    text: nodeCopyText(node),
+    hint: node.children.length ? 'JSON' : ''
+  });
+  if (typeof node.key === 'string')
+    items.push({ label: 'Copy "key": value', text: nodeEntryText(node), hint: '' });
+  items.push({
+    label: 'Copy path',
+    text: formatPath(node.path, 'jsonpath'),
+    hint: formatPath(node.path, 'jsonpath')
+  });
+  items.push({
+    label: 'Copy jq path',
+    text: formatPath(node.path, 'jq'),
+    hint: formatPath(node.path, 'jq')
+  });
+  items.push({
+    label: 'Copy JS accessor',
+    text: formatPath(node.path, 'js'),
+    hint: formatPath(node.path, 'js')
+  });
 
   return (
     <div className="vt-menu" role="menu" ref={ref}>
@@ -392,7 +443,9 @@ function RowMenu({ node, onClose, onCopy }: { node: TreeNode; onClose: () => voi
 }
 
 function summarize(node: TreeNode): string {
-  return node.type === 'array' ? `${node.size} item${node.size === 1 ? '' : 's'}` : `${node.size} key${node.size === 1 ? '' : 's'}`;
+  return node.type === 'array'
+    ? `${node.size} item${node.size === 1 ? '' : 's'}`
+    : `${node.size} key${node.size === 1 ? '' : 's'}`;
 }
 
 function describeNode(node: TreeNode): string {

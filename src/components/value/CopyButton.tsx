@@ -21,13 +21,23 @@ const RESET_MS = 1400;
  * The one copy control used everywhere: an icon button that turns into a
  * green check for a moment after copying.
  */
-export function CopyButton({ text, label, onCopied, size = 'md', showLabel = false, className }: CopyButtonProps) {
+export function CopyButton({
+  text,
+  label,
+  onCopied,
+  size = 'md',
+  showLabel = false,
+  className
+}: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
 
   const handleClick = async (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -39,7 +49,13 @@ export function CopyButton({ text, label, onCopied, size = 'md', showLabel = fal
     timer.current = setTimeout(() => setCopied(false), RESET_MS);
   };
 
-  const classes = ['g-copy', `g-copy--${size}`, copied ? 'is-copied' : '', showLabel ? 'g-copy--labelled' : '', className ?? '']
+  const classes = [
+    'g-copy',
+    `g-copy--${size}`,
+    copied ? 'is-copied' : '',
+    showLabel ? 'g-copy--labelled' : '',
+    className ?? ''
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -51,7 +67,11 @@ export function CopyButton({ text, label, onCopied, size = 'md', showLabel = fal
       aria-label={label}
       title={copied ? 'Copied' : label}
     >
-      {copied ? <CheckIcon size={size === 'sm' ? 12 : 14} /> : <CopyIcon size={size === 'sm' ? 12 : 14} />}
+      {copied ? (
+        <CheckIcon size={size === 'sm' ? 12 : 14} />
+      ) : (
+        <CopyIcon size={size === 'sm' ? 12 : 14} />
+      )}
       {showLabel ? <span>{copied ? 'Copied' : label}</span> : null}
     </button>
   );

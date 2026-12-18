@@ -33,9 +33,11 @@ const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'ne
 
 /** example.com for app.example.com; example.co.uk for a.example.co.uk. */
 export function registrableDomain(hostname: string): string {
-  if (/^[\d.]+$/.test(hostname) || hostname.includes(':') || !hostname.includes('.')) return hostname;
+  if (/^[\d.]+$/.test(hostname) || hostname.includes(':') || !hostname.includes('.'))
+    return hostname;
   const labels = hostname.split('.');
-  const take = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVEL.has(labels.at(-2)!) ? 3 : 2;
+  const take =
+    labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVEL.has(labels.at(-2)!) ? 3 : 2;
   return labels.slice(-take).join('.');
 }
 

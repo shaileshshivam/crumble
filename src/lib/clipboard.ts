@@ -13,6 +13,10 @@ export async function copyText(text: string): Promise<boolean> {
     // fall through to the legacy path
   }
 
+  // Selecting the textarea steals focus; give it back so keyboard users
+  // stay on the control they used.
+  const previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   try {
     const textarea = document.createElement('textarea');
     textarea.value = text;
@@ -26,5 +30,7 @@ export async function copyText(text: string): Promise<boolean> {
     return ok;
   } catch {
     return false;
+  } finally {
+    previousFocus?.focus({ preventScroll: true });
   }
 }

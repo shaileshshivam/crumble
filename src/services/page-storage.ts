@@ -37,13 +37,25 @@ interface PageResult {
 }
 
 export interface ScriptingApi {
-  executeScript(injection: chrome.scripting.ScriptInjection<[Operation], PageResult>): Promise<Array<chrome.scripting.InjectionResult<PageResult>>>;
+  executeScript(
+    injection: chrome.scripting.ScriptInjection<[Operation], PageResult>
+  ): Promise<Array<chrome.scripting.InjectionResult<PageResult>>>;
 }
 
 export interface PageStorageService {
   /** Reads an area in the top frame, or in every frame when `allFrames`. */
-  read(tabId: number, area: StorageArea, options?: { allFrames?: boolean }): Promise<FrameStorage[]>;
-  set(tabId: number, area: StorageArea, key: string, value: string, frameId?: number): Promise<void>;
+  read(
+    tabId: number,
+    area: StorageArea,
+    options?: { allFrames?: boolean }
+  ): Promise<FrameStorage[]>;
+  set(
+    tabId: number,
+    area: StorageArea,
+    key: string,
+    value: string,
+    frameId?: number
+  ): Promise<void>;
   remove(tabId: number, area: StorageArea, key: string, frameId?: number): Promise<void>;
   clear(tabId: number, area: StorageArea, frameId?: number): Promise<void>;
 }
@@ -59,7 +71,8 @@ export class PageStorageError extends Error {
 export function pageStorageOperation(operation: Operation): PageResult {
   const origin = location.origin;
   try {
-    const storage = operation.area === 'sessionStorage' ? window.sessionStorage : window.localStorage;
+    const storage =
+      operation.area === 'sessionStorage' ? window.sessionStorage : window.localStorage;
     switch (operation.op) {
       case 'read': {
         const entries: StorageEntry[] = [];
@@ -82,12 +95,21 @@ export function pageStorageOperation(operation: Operation): PageResult {
         return { ok: false, origin, error: 'Unsupported storage operation.' };
     }
   } catch (error) {
-    return { ok: false, origin, error: error instanceof Error ? error.message : String(error) };
+    // DOMException (quota, security) isn't always an Error instance across realms.
+    const message =
+      error && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message
+        : String(error);
+    return { ok: false, origin, error: message };
   }
 }
 
 export function createPageStorageService(scripting: ScriptingApi): PageStorageService {
-  const run = async (tabId: number, operation: Operation, target: { allFrames?: boolean; frameId?: number } = {}) => {
+  const run = async (
+    tabId: number,
+    operation: Operation,
+    target: { allFrames?: boolean; frameId?: number } = {}
+  ) => {
     const injectionTarget: chrome.scripting.InjectionTarget =
       target.frameId !== undefined
         ? { tabId, frameIds: [target.frameId] }
@@ -114,7 +136,11 @@ export function createPageStorageService(scripting: ScriptingApi): PageStorageSe
 
   return {
     async read(tabId, area, options = {}) {
-      const results = await run(tabId, { op: 'read', area }, options.allFrames ? { allFrames: true } : {});
+      const results = await run(
+        tabId,
+        { op: 'read', area },
+        options.allFrames ? { allFrames: true } : {}
+      );
       return results
         .filter((item) => item.result)
         .map((item) => {
@@ -127,7 +153,8 @@ export function createPageStorageService(scripting: ScriptingApi): PageStorageSe
           };
         });
     },
-    set: (tabId, area, key, value, frameId) => mutate(tabId, { op: 'set', area, key, value }, frameId),
+    set: (tabId, area, key, value, frameId) =>
+      mutate(tabId, { op: 'set', area, key, value }, frameId),
     remove: (tabId, area, key, frameId) => mutate(tabId, { op: 'remove', area, key }, frameId),
     clear: (tabId, area, frameId) => mutate(tabId, { op: 'clear', area }, frameId)
   };
