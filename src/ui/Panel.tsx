@@ -11,6 +11,7 @@ import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
 import { SettingsSheet } from './components/Settings';
+import { SiteDataSheet } from './components/SiteData';
 import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
@@ -176,6 +177,8 @@ function Overlays() {
       return <TimelineSheet />;
     case 'settings':
       return <SettingsSheet />;
+    case 'site-data':
+      return <SiteDataSheet />;
     case 'recording':
       return <RecordingSheet />;
     case 'send-check':

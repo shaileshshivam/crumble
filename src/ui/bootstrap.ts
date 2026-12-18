@@ -1,8 +1,9 @@
 import { createStorageWatchService } from '../services/storage-watch';
+import { createSiteDataService } from '../services/site-data';
 import { createStore } from '../core/store';
 import { copyText } from '../lib/clipboard';
 import { createCookieService } from '../services/cookies';
-import { createPageStorageService } from '../services/page-storage';
+import { createPageStorageService, explainInjectionError } from '../services/page-storage';
 import { createPermissionService } from '../services/permissions';
 import { createPersistence, migrateLegacy } from '../services/persistence';
 import {
@@ -69,6 +70,7 @@ export function createChromeServices(): Services {
         : createPinnedTabService(pinnedTabId, chrome.tabs, resolveStoreId),
     pageStorage: createPageStorageService(chrome.scripting),
     storageWatch: createStorageWatchService(chrome.scripting, chrome.runtime),
+    siteData: createSiteDataService(chrome.scripting, explainInjectionError),
     persistence: createPersistence(chrome.storage.local, chrome.storage.session ?? null),
     permissions: createPermissionService(chrome.permissions),
     download: downloadJson,

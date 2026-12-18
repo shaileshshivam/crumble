@@ -38,6 +38,7 @@ export type Overlay =
   | { kind: 'palette' }
   | { kind: 'timeline' }
   | { kind: 'settings' }
+  | { kind: 'site-data' }
   | { kind: 'recording' }
   | { kind: 'send-check' }
   | { kind: 'sizes' }

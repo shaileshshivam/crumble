@@ -57,6 +57,7 @@ import {
 import { planReset, type ResetPlan, type ResetPreset } from './reset';
 import { parseFlag } from './flags';
 import type { StorageWatchService } from '../services/storage-watch';
+import type { CacheEntry, SiteDataService } from '../services/site-data';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
   STORAGE_AREAS,
@@ -75,6 +76,8 @@ export interface Services {
   permissions?: PermissionService;
   /** Optional live updates for the open storage list. */
   storageWatch?: StorageWatchService;
+  /** Read-only IndexedDB and Cache Storage. */
+  siteData?: SiteDataService;
   /** Saves JSON to a file; resolves false when the user cancels. */
   download(filename: string, data: unknown): Promise<boolean>;
   copy(text: string): Promise<boolean>;
@@ -1284,6 +1287,27 @@ export function createAppController(store: Store<AppState>, services: Services) 
     }
   }
 
+  // ── IndexedDB and Cache Storage (read-only) ────────────────
+
+  /** The open web page's tab, or a message saying why there's none. */
+  function siteDataTab(): number {
+    const { tab } = get();
+    if (!services.siteData) throw new Error('Not available here.');
+    if (!tab.isWebPage || tab.id === null) throw new Error('Open a website to see its data.');
+    return tab.id;
+  }
+
+  const siteData = {
+    databases: () => services.siteData!.databases(siteDataTab()),
+    records: (db: string, store: string, offset: number) =>
+      services.siteData!.records(siteDataTab(), db, store, offset),
+    caches: () => services.siteData!.caches(siteDataTab()),
+    cacheEntries: (cache: string, offset: number) =>
+      services.siteData!.cacheEntries(siteDataTab(), cache, offset),
+    cacheResponse: (cache: string, entry: CacheEntry) =>
+      services.siteData!.cacheResponse(siteDataTab(), cache, entry)
+  };
+
   // ── reset presets ──────────────────────────────────────────
 
   /** What a preset would remove on the open site, for the preview. */
@@ -1510,6 +1534,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     toggleCookieFlag: guard(toggleCookieFlag),
     toggleCookieLock,
     previewReset,
+    siteData,
     runReset: guard(runReset),
     toggleStorageFlag: guard(toggleStorageFlag),
     startRecording: guard(startRecording),

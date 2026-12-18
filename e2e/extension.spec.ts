@@ -622,4 +622,94 @@ test.describe('with site access', () => {
     await site.evaluate(() => sessionStorage.setItem('step', '2'));
     await expect(row(panel, 'step')).toBeVisible({ timeout: 4000 });
   });
+
+  test('reads IndexedDB and Cache Storage, paged, without changing them', async ({
+    openPanel,
+    site,
+    siteUrl
+  }) => {
+    await site.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('shop', 2);
+          open.onupgradeneeded = () => {
+            const store = open.result.createObjectStore('orders', { keyPath: 'id' });
+            store.createIndex('by_date', 'date');
+          };
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('orders', 'readwrite');
+            for (let id = 1; id <= 60; id += 1) {
+              tx.objectStore('orders').put({
+                id,
+                total: id * 10,
+                date: new Date(Date.UTC(2026, 0, id)),
+                note: id === 1 ? new Blob(['x'], { type: 'text/plain' }) : null
+              });
+            }
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        })
+    );
+    let panel = await openPanel();
+    const openSheet = async () => {
+      await panel.getByRole('button', { name: 'More actions' }).click();
+      await panel.getByRole('menuitem', { name: 'IndexedDB and Cache Storage…' }).click();
+      return panel.getByRole('region', { name: 'Site data' });
+    };
+    let sheet = await openSheet();
+    const shop = sheet.getByRole('region', { name: 'Database shop' });
+    await expect(shop).toContainText('v2');
+    await expect(shop).toContainText('60 records · key: id · 1 index');
+    await shop.getByRole('button', { name: /orders/ }).click();
+    await expect(sheet.getByText('1–50 of 60')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Next' }).click();
+    await expect(sheet.getByText('51–60 of 60')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Previous' }).click();
+    await sheet.getByRole('list', { name: 'Records' }).getByRole('button').first().click();
+    await expect(sheet).toContainText('2026-01-01T00:00:00.000Z');
+    await expect(sheet).toContainText('[Blob text/plain, 1 bytes]');
+
+    // Plain http has no Cache Storage; that's said, not hidden.
+    await sheet.locator('.p-back').click();
+    await sheet.locator('.p-back').click();
+    await sheet.getByRole('tab', { name: 'Cache Storage' }).click();
+    await expect(sheet.getByText(/needs a secure page/)).toBeVisible();
+    // Reading didn't create or change any database.
+    expect(
+      await site.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))
+    ).toEqual(['shop']);
+    await panel.close();
+
+    // localhost is a secure context.
+    await site.goto(siteUrl.replace('app.crumble.test', 'localhost'));
+    await site.evaluate(async () => {
+      const cache = await caches.open('v1');
+      await cache.put(
+        '/api/data',
+        new Response(JSON.stringify({ ok: true, items: [1, 2] }), {
+          headers: { 'content-type': 'application/json' }
+        })
+      );
+      await cache.put(
+        '/logo.png',
+        new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } })
+      );
+    });
+    panel = await openPanel();
+    sheet = await openSheet();
+    await sheet.getByRole('tab', { name: 'Cache Storage' }).click();
+    await sheet.getByRole('button', { name: /v1.*2 entries/ }).click();
+    await sheet.getByRole('button', { name: '/api/data' }).click();
+    await expect(sheet).toContainText('200');
+    await expect(sheet).toContainText('application/json');
+    await expect(sheet).toContainText('items');
+    await sheet.locator('.p-back').click();
+    await sheet.getByRole('button', { name: '/logo.png' }).click();
+    await expect(sheet.getByText('Not shown (image/png).')).toBeVisible();
+  });
 });

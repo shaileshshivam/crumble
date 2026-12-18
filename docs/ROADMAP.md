@@ -220,11 +220,22 @@ Shipped, with a narrower design than planned: no `registerContentScripts`. A wat
 - PRIVACY.md and CHROMEWEBSTORE.md describe the watcher.
 - The e2e test checks that a page script's add and remove appear without reloading, and that both areas still update after the page navigates.
 
-### M15. IndexedDB and Cache Storage (read-only) 🟡
+### M15. IndexedDB and Cache Storage (read-only) ✅
 
 New scopes listing databases, object stores and records (paged), and caches with their request URLs. Read-only first; values decoded with the existing viewer.
 
-### M16. DevTools panel ⬜
+Shipped as a **Site data** sheet (⋯ and ⌘K: "IndexedDB and Cache Storage…") rather than new scope tabs. The list, search and editing paths assume a scope is cookies, local or session, and read-only browsing fits a drill-down sheet better.
+
+- **IndexedDB:** databases with their version, and stores with record count, key path or auto key, and indexes. Records come in pages of 50, and a record opens in the value viewer.
+- **Record values:** shown as JSON text. Dates become ISO strings; Blob, File, ArrayBuffer and typed arrays are described by type and size; Map and Set are converted. Values over 256 KB are cut, with a note saying so.
+- **Read-only, enforced:** a database is never created or upgraded by reading it (an upgrade is aborted). The e2e test checks the database list afterwards.
+- **Cache Storage:** caches with entry counts, then requests in pages of 100. A request opens to its status, headers and text body, up to 256 KB, in the value viewer. Non-text and opaque bodies get a note instead.
+- **Plain http:** pages without a secure context say that Cache Storage needs https or localhost.
+- **Scope:** top frame only, read on demand with the existing access.
+- The dev preview has sample data.
+- The e2e test checks 60 real records over two pages, Date and Blob values, the database list unchanged afterwards, the http message, and a real JSON cache entry and image entry on localhost.
+
+### M16. DevTools panel 🟡
 
 The same UI as a DevTools panel, inspecting the inspected window's tab. Shares all code; only the tab source differs (like `?tab=`).
 

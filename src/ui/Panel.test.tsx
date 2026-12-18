@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from '../core/store';
+import type { SiteDataService } from '../services/site-data';
 import { createCookieService } from '../services/cookies';
 import { createPageStorageService } from '../services/page-storage';
 import { createPersistence } from '../services/persistence';
@@ -45,7 +46,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderPanel(options: { granted?: string[] } = {}) {
+async function renderPanel(options: { granted?: string[]; siteData?: SiteDataService } = {}) {
   const fakeCookies = createFakeCookies([
     makeCookie({
       name: 'auth',
@@ -76,6 +77,7 @@ async function renderPanel(options: { granted?: string[] } = {}) {
     pageStorage: createPageStorageService(fakeScripting.api),
     persistence: createPersistence(createMemoryArea(), createMemoryArea()),
     permissions: createPermissionService(permissions.api),
+    ...(options.siteData ? { siteData: options.siteData } : {}),
     download,
     copy: async (text) => {
       clipboard.push(text);
@@ -733,5 +735,79 @@ describe('panel', () => {
         name: 'System'
       })
     );
+  });
+
+  it('browses IndexedDB records and cached responses, read-only', async () => {
+    const records = Array.from({ length: 60 }, (_, i) => ({
+      key: String(i + 1),
+      value: JSON.stringify({ id: i + 1, total: (i + 1) * 10 }),
+      truncated: false
+    }));
+    const siteData: SiteDataService = {
+      databases: async () => ({
+        origin: 'https://app.example.com',
+        databases: [
+          {
+            name: 'shop',
+            version: 3,
+            stores: [
+              {
+                name: 'orders',
+                keyPath: 'id',
+                autoIncrement: false,
+                indexes: ['by_date'],
+                count: 60
+              }
+            ]
+          },
+          { name: 'broken', version: 1, stores: [], error: 'Busy upgrading.' }
+        ]
+      }),
+      records: async (_tab, _db, _store, offset) => ({
+        total: 60,
+        records: records.slice(offset, offset + 50)
+      }),
+      caches: async () => ({
+        origin: 'https://app.example.com',
+        caches: [{ name: 'v1', count: 1 }]
+      }),
+      cacheEntries: async () => ({
+        total: 1,
+        entries: [{ url: 'https://app.example.com/api', method: 'GET' }]
+      }),
+      cacheResponse: async () => ({
+        status: 200,
+        statusText: 'OK',
+        type: 'basic',
+        headers: [['content-type', 'application/json']],
+        body: '{"ok":true}',
+        bodyNote: ''
+      })
+    };
+    await renderPanel({ siteData });
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'IndexedDB and Cache Storage…' }));
+    const sheet = screen.getByRole('region', { name: 'Site data' });
+    const shop = await within(sheet).findByRole('region', { name: 'Database shop' });
+    expect(within(sheet).getByText('Busy upgrading.')).toBeTruthy();
+    fireEvent.click(within(shop).getByRole('button', { name: /orders/ }));
+    expect(await within(sheet).findByText('1–50 of 60')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
+    expect(await within(sheet).findByText('51–60 of 60')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: /^51/ }));
+    expect(within(sheet).getByText(/shop › orders/)).toBeTruthy();
+
+    // Back twice, then caches.
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(sheet).getByRole('tab', { name: 'Cache Storage' }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: /v1/ }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: '/api' }));
+    expect(await within(sheet).findByText('200 OK')).toBeTruthy();
+    expect(within(sheet).getByText('application/json')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('region', { name: 'Site data' })).toBeNull();
   });
 });

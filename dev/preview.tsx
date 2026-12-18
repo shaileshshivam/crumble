@@ -13,6 +13,7 @@ import { createPersistence } from '../src/services/persistence';
 import { createTabService } from '../src/services/tabs';
 import { createInitialState } from '../src/state/app-state';
 import { createAppController } from '../src/state/controller';
+import type { SiteDataService } from '../src/services/site-data';
 import {
   createFakeCookies,
   createFakeScripting,
@@ -182,6 +183,85 @@ const scripting = createFakeScripting({
   2: { origin: 'https://viewscreen.githubusercontent.com', local: [{ key: 'embed:v', value: '3' }] }
 });
 
+/** Sample IndexedDB and Cache Storage for the preview. */
+const previewRecords = Array.from({ length: 64 }, (_, i) => ({
+  key: `msg_${String(i + 1).padStart(3, '0')}`,
+  value: JSON.stringify({
+    id: `msg_${String(i + 1).padStart(3, '0')}`,
+    thread: 'crumble#12',
+    body: i % 3 === 0 ? 'Looks good to me, merging after CI.' : 'Can we split this into two PRs?',
+    sentAt: new Date(Date.UTC(2026, 11, 1 + (i % 28), 9, i)).toISOString(),
+    attachment: i % 5 === 0 ? '[Blob image/png, 18234 bytes]' : null
+  }),
+  truncated: false
+}));
+const previewSiteData: SiteDataService = {
+  databases: async () => ({
+    origin: 'https://github.com',
+    databases: [
+      {
+        name: 'notifications',
+        version: 4,
+        stores: [
+          {
+            name: 'messages',
+            keyPath: 'id',
+            autoIncrement: false,
+            indexes: ['by_thread', 'by_date'],
+            count: 64
+          },
+          { name: 'threads', keyPath: 'id', autoIncrement: false, indexes: [], count: 9 }
+        ]
+      },
+      {
+        name: 'keyval-store',
+        version: 1,
+        stores: [{ name: 'keyval', keyPath: null, autoIncrement: false, indexes: [], count: 3 }]
+      }
+    ]
+  }),
+  records: async (_tab, _db, _store, offset) => ({
+    total: previewRecords.length,
+    records: previewRecords.slice(offset, offset + 50)
+  }),
+  caches: async () => ({
+    origin: 'https://github.com',
+    caches: [
+      { name: 'workbox-precache-v2', count: 38 },
+      { name: 'api-responses', count: 2 }
+    ]
+  }),
+  cacheEntries: async () => ({
+    total: 2,
+    entries: [
+      { url: 'https://github.com/api/notifications?all=false', method: 'GET' },
+      { url: 'https://github.com/assets/logo.png', method: 'GET' }
+    ]
+  }),
+  cacheResponse: async (_tab, _cache, entry) =>
+    entry.url.endsWith('.png')
+      ? {
+          status: 200,
+          statusText: 'OK',
+          type: 'basic',
+          headers: [['content-type', 'image/png']],
+          body: null,
+          bodyNote: 'Not shown (image/png).'
+        }
+      : {
+          status: 200,
+          statusText: 'OK',
+          type: 'basic',
+          headers: [
+            ['content-type', 'application/json; charset=utf-8'],
+            ['cache-control', 'max-age=60'],
+            ['date', 'Fri, 18 Dec 2026 09:00:00 GMT']
+          ],
+          body: JSON.stringify({ unread: 3, items: [{ id: 1, reason: 'review_requested' }] }),
+          bodyNote: ''
+        }
+};
+
 const store = createStore(createInitialState());
 const controller = createAppController(store, {
   cookies: createCookieService(fakes.api, () => undefined),
@@ -190,6 +270,7 @@ const controller = createAppController(store, {
     undefined
   ),
   pageStorage: createPageStorageService(scripting.api),
+  siteData: previewSiteData,
   persistence: createPersistence(createMemoryArea(), createMemoryArea()),
   download: async (filename, data) => {
     console.info('download', filename, data);

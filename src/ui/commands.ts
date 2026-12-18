@@ -228,6 +228,13 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       run: () => controller.open({ kind: 'timeline' })
     },
     {
+      id: 'site-data',
+      label: 'IndexedDB and Cache Storage…',
+      section: 'Actions',
+      inMenu: true,
+      run: () => controller.open({ kind: 'site-data' })
+    },
+    {
       id: 'settings',
       label: 'Settings…',
       section: 'Actions',
