@@ -1,0 +1,622 @@
+/**
+ * Every user action in one place. Components call these methods; the
+ * methods talk to services and update the store. Nothing here touches the
+ * DOM, so the whole surface is testable with fake services.
+ */
+
+import { getCookieIdentityKey, isSameCookieIdentity, togglePinnedCookie, unpinCookie } from '../../app/cookie-data.js';
+import { createCookieImportPlan, mapCookiesForExport } from '../../app/cookie-transfer.js';
+import { diffProfileState } from '../../app/profile-diff.js';
+import { createProfileExportPayload, parseProfileImportPayload } from '../../app/profile-schema.js';
+import { createProfileRecord } from '../../app/profile-store.js';
+import { createStorageExportPayload, parseStorageImportPayload } from '../../app/storage-transfer.js';
+import { buildExportFilename } from '../../app/file-export.js';
+import type { Store } from '../core/store';
+import { applyCookieChanges, type Cookie, type CookieRecord, type CookieService } from '../services/cookies';
+import type { PageStorageService, StorageArea, StorageEntry } from '../services/page-storage';
+import { MAX_UNDO, type Persistence, type ProfileRecord, type UndoEntry } from '../services/persistence';
+import type { TabService } from '../services/tabs';
+import type { AppState, CookieFilter, Notice, Scope, SiteMode } from './app-state';
+import { selectScopedCookies, storagePinKey } from './selectors';
+
+export interface Services {
+  cookies: CookieService;
+  tabs: TabService;
+  pageStorage: PageStorageService;
+  persistence: Persistence;
+  /** Saves JSON to a file; resolves false when the user cancels. */
+  download(filename: string, data: unknown): Promise<boolean>;
+  copy(text: string): Promise<boolean>;
+  now?: () => number;
+}
+
+export type ExportTarget = 'file' | 'clipboard';
+
+export interface ImportResult {
+  imported: number;
+  invalid: number;
+  failed: number;
+}
+
+/** How long a changed row keeps its highlight. */
+export const CHANGE_HIGHLIGHT_MS = 1600;
+
+export type AppController = ReturnType<typeof createAppController>;
+
+export function createAppController(store: Store<AppState>, services: Services) {
+  const now = services.now ?? (() => Date.now());
+  const get = store.getState;
+  const set = store.setState;
+  let noticeSeq = 0;
+  let cookieLoadSeq = 0;
+  let storageLoadSeq = 0;
+
+  // ── notices ────────────────────────────────────────────────
+
+  function notify(text: string, tone: Notice['tone'] = 'info', undoId?: string) {
+    noticeSeq += 1;
+    set({ notice: { id: noticeSeq, text, tone, ...(undoId ? { undoId } : {}) } });
+  }
+
+  function dismissNotice(id?: number) {
+    const current = get().notice;
+    if (current && (id === undefined || current.id === id)) set({ notice: null });
+  }
+
+  function fail(error: unknown, fallback: string) {
+    notify(error instanceof Error && error.message ? error.message : fallback, 'error');
+  }
+
+  // ── loading ────────────────────────────────────────────────
+
+  async function refreshTab() {
+    const tab = await services.tabs.getActiveTab();
+    const previous = get().tab;
+    const storeChanged = previous.cookieStoreId !== tab.cookieStoreId;
+    const siteChanged = previous.origin !== tab.origin || previous.id !== tab.id;
+    set({ tab, ...(siteChanged ? { selectedId: null } : {}) });
+    if (storeChanged || get().cookiesStatus === 'idle') await refreshCookies();
+    if (siteChanged && get().scope !== 'cookies') await loadStorage(get().scope as StorageArea);
+  }
+
+  async function refreshCookies() {
+    const seq = ++cookieLoadSeq;
+    set({ cookiesStatus: get().cookies.length ? 'ready' : 'loading', cookiesError: null });
+    try {
+      const cookies = await services.cookies.getAll(get().tab.cookieStoreId ?? undefined);
+      if (seq !== cookieLoadSeq) return;
+      set({ cookies, cookiesStatus: 'ready' });
+    } catch (error) {
+      if (seq !== cookieLoadSeq) return;
+      set({ cookiesStatus: 'error', cookiesError: error instanceof Error ? error.message : 'Cookies could not be read.' });
+    }
+  }
+
+  async function loadStorage(area: StorageArea) {
+    const { tab } = get();
+    const seq = ++storageLoadSeq;
+    if (tab.id === null || !tab.isWebPage) {
+      set({
+        storage: { area, origin: tab.origin, entries: [], frames: [], status: 'error', error: 'Open a website to see its storage.' }
+      });
+      return;
+    }
+    set({ storage: { ...get().storage, area, status: 'loading', error: null } });
+    try {
+      const frames = await services.pageStorage.read(tab.id, area, { allFrames: true });
+      if (seq !== storageLoadSeq) return;
+      const top = frames.find((frame) => frame.frameId === 0) ?? frames[0];
+      set({
+        storage: {
+          area,
+          origin: top?.origin ?? tab.origin,
+          entries: top?.entries ?? [],
+          frames: frames.filter((frame) => frame !== top && (frame.entries.length > 0 || frame.error)),
+          status: top?.error ? 'error' : 'ready',
+          error: top?.error ?? null
+        }
+      });
+    } catch (error) {
+      if (seq !== storageLoadSeq) return;
+      set({
+        storage: {
+          area,
+          origin: tab.origin,
+          entries: [],
+          frames: [],
+          status: 'error',
+          error: error instanceof Error ? error.message : 'Storage could not be read.'
+        }
+      });
+    }
+  }
+
+  /** Loads saved state, reads the tab and cookies, and starts live updates. */
+  async function start(): Promise<() => void> {
+    const persisted = await services.persistence.load();
+    set({ ...persisted });
+    await refreshTab();
+    set({ ready: true });
+
+    const stopCookies = services.cookies.onChanged((changes) => {
+      const storeId = get().tab.cookieStoreId;
+      const relevant = storeId ? changes.filter((change) => change.cookie.storeId === storeId) : changes;
+      if (!relevant.length) return;
+      const { cookies, touched } = applyCookieChanges(get().cookies, relevant);
+      const stamp = now();
+      const changedAt = { ...pruneChanged(get().changedAt, stamp) };
+      touched.forEach((key) => (changedAt[key] = stamp));
+      set({ cookies, changedAt });
+    });
+    const stopTabs = services.tabs.onActiveTabChanged(() => {
+      void refreshTab();
+    });
+
+    return () => {
+      stopCookies();
+      stopTabs();
+    };
+  }
+
+  // ── view state ─────────────────────────────────────────────
+
+  function setScope(scope: Scope) {
+    if (get().scope === scope) return;
+    set({ scope, selectedId: null, search: '' });
+    if (scope !== 'cookies') void loadStorage(scope);
+  }
+
+  const setSiteMode = (siteMode: SiteMode) => set({ siteMode, selectedId: null });
+  const setSearch = (search: string) => set({ search });
+  const setFilter = (filter: CookieFilter) => set({ filter });
+  const select = (selectedId: string | null) => set({ selectedId });
+
+  // ── undo ───────────────────────────────────────────────────
+
+  async function pushUndo(entry: Omit<UndoEntry, 'id' | 'createdAt'>): Promise<string> {
+    const full: UndoEntry = { ...entry, id: `u${now()}-${Math.random().toString(36).slice(2, 7)}`, createdAt: new Date(now()).toISOString() };
+    const undo = [full, ...get().undo].slice(0, MAX_UNDO);
+    set({ undo });
+    await services.persistence.saveUndo(undo).catch(() => undefined);
+    return full.id;
+  }
+
+  async function undo(id?: string) {
+    const entry = id ? get().undo.find((item) => item.id === id) : get().undo[0];
+    if (!entry) return;
+    let failed = 0;
+    for (const cookie of entry.remove) {
+      await services.cookies.remove(cookie).catch(() => (failed += 1));
+    }
+    for (const cookie of entry.restore) {
+      await services.cookies.set(cookie).catch(() => (failed += 1));
+    }
+    if (entry.storage) {
+      const { tabId, area } = entry.storage;
+      try {
+        for (const key of entry.storage.remove) await services.pageStorage.remove(tabId, area, key);
+        for (const item of entry.storage.set) await services.pageStorage.set(tabId, area, item.key, item.value);
+      } catch {
+        failed += 1;
+      }
+      if (get().storage.area === area) await loadStorage(area);
+    }
+    const remaining = get().undo.filter((item) => item.id !== entry.id);
+    set({ undo: remaining });
+    await services.persistence.saveUndo(remaining).catch(() => undefined);
+    await refreshCookies();
+    if (failed) notify(`Undo finished with ${failed} item${failed === 1 ? '' : 's'} that couldn’t be restored.`, 'error');
+    else notify('Undone.', 'success');
+  }
+
+  // ── cookies ────────────────────────────────────────────────
+
+  async function savePins(pins: Record<string, boolean>) {
+    set({ cookiePins: pins });
+    await services.persistence.saveCookiePins(pins).catch(() => undefined);
+  }
+
+  function toggleCookiePin(cookie: Cookie) {
+    void savePins(togglePinnedCookie(get().cookiePins, cookie));
+  }
+
+  /**
+   * Creates or updates a cookie. When the identity (name, domain, path,
+   * partition) changes, the original is removed so editing never leaves a
+   * duplicate behind, and its pin moves with it.
+   */
+  async function saveCookie(record: CookieRecord, original: Cookie | null): Promise<boolean> {
+    try {
+      const written = await services.cookies.set(record);
+      const renamed = original !== null && !isSameCookieIdentity(original, written);
+      if (renamed) {
+        await services.cookies.remove(original);
+        const pins = get().cookiePins;
+        if (pins[getCookieIdentityKey(original)] || pins[`${original.domain}:${original.name}`]) {
+          await savePins({ ...unpinCookie(pins, original), [getCookieIdentityKey(written)]: true });
+        }
+      }
+      const undoId = await pushUndo({
+        label: original ? `Edited “${record.name}”` : `Added “${record.name}”`,
+        restore: original ? [original] : [],
+        remove: !original || renamed ? [written] : []
+      });
+      set({ selectedId: getCookieIdentityKey(written) });
+      await refreshCookies();
+      notify(original ? `Saved “${record.name}”.` : `Added “${record.name}”.`, 'success', undoId);
+      return true;
+    } catch (error) {
+      fail(error, 'The cookie could not be saved.');
+      return false;
+    }
+  }
+
+  async function deleteCookies(cookies: Cookie[], label?: string): Promise<number> {
+    if (!cookies.length) return 0;
+    const deleted: Cookie[] = [];
+    for (const cookie of cookies) {
+      try {
+        await services.cookies.remove(cookie);
+        deleted.push(cookie);
+      } catch {
+        /* counted below */
+      }
+    }
+    const failed = cookies.length - deleted.length;
+    if (deleted.length) {
+      const text =
+        label ?? (deleted.length === 1 ? `Deleted “${deleted[0]!.name}”` : `Deleted ${deleted.length} cookies`);
+      const undoId = await pushUndo({ label: text, restore: deleted, remove: [] });
+      const selected = get().selectedId;
+      if (selected && deleted.some((cookie) => getCookieIdentityKey(cookie) === selected)) set({ selectedId: null });
+      await refreshCookies();
+      notify(failed ? `${text}. ${failed} couldn’t be deleted.` : `${text}.`, failed ? 'error' : 'success', undoId);
+    } else {
+      notify('Nothing could be deleted.', 'error');
+    }
+    return deleted.length;
+  }
+
+  async function importCookies(payload: unknown): Promise<ImportResult> {
+    const plan = createCookieImportPlan(payload, now());
+    const created: CookieRecord[] = [];
+    const overwritten: Cookie[] = [];
+    let failed = 0;
+    const existing = new Map(get().cookies.map((cookie) => [getCookieIdentityKey(cookie), cookie]));
+    for (const entry of plan.validEntries) {
+      try {
+        const written = await services.cookies.set(entry);
+        const previous = existing.get(getCookieIdentityKey(written));
+        if (previous) overwritten.push(previous);
+        else created.push(written);
+      } catch {
+        failed += 1;
+      }
+    }
+    const imported = created.length + overwritten.length;
+    if (imported) {
+      const undoId = await pushUndo({ label: `Imported ${imported} cookies`, restore: overwritten, remove: created });
+      await refreshCookies();
+      notify(
+        `Imported ${imported} cookie${imported === 1 ? '' : 's'}${plan.invalidCount + failed ? `, skipped ${plan.invalidCount + failed}` : ''}.`,
+        failed ? 'error' : 'success',
+        undoId
+      );
+    } else {
+      notify(plan.total ? 'No cookies could be imported.' : 'The file has no cookies.', 'error');
+    }
+    return { imported, invalid: plan.invalidCount, failed };
+  }
+
+  async function deliver(target: ExportTarget, payload: unknown, filename: string, what: string) {
+    try {
+      if (target === 'clipboard') {
+        const ok = await services.copy(JSON.stringify(payload, null, 2));
+        notify(ok ? `Copied ${what}.` : 'The clipboard is not available.', ok ? 'success' : 'error');
+      } else {
+        const saved = await services.download(filename, payload);
+        if (saved) notify(`Saved ${what}.`, 'success');
+      }
+    } catch (error) {
+      fail(error, 'Export failed.');
+    }
+  }
+
+  function exportCookies(cookies: Cookie[], target: ExportTarget) {
+    const label = get().siteMode === 'site' ? get().tab.domain : 'all-sites';
+    return deliver(target, mapCookiesForExport(cookies), buildExportFilename('cookies', label), `${cookies.length} cookie${cookies.length === 1 ? '' : 's'}`);
+  }
+
+  // ── web storage ────────────────────────────────────────────
+
+  function requireStorageTarget(): { tabId: number; area: StorageArea } | null {
+    const { tab, storage } = get();
+    if (tab.id === null || !storage.area) {
+      notify('Open a website to edit its storage.', 'error');
+      return null;
+    }
+    return { tabId: tab.id, area: storage.area };
+  }
+
+  async function saveStorageEntry(key: string, value: string, originalKey: string | null): Promise<boolean> {
+    const target = requireStorageTarget();
+    if (!target) return false;
+    const entries = get().storage.entries;
+    const previous = entries.find((entry) => entry.key === (originalKey ?? key));
+    const overwritten = originalKey !== key ? entries.find((entry) => entry.key === key) : undefined;
+    try {
+      await services.pageStorage.set(target.tabId, target.area, key, value);
+      if (originalKey && originalKey !== key) await services.pageStorage.remove(target.tabId, target.area, originalKey);
+      const restore = [previous, overwritten].filter((entry): entry is StorageEntry => Boolean(entry));
+      const undoId = await pushUndo({
+        label: previous ? `Edited “${key}”` : `Added “${key}”`,
+        restore: [],
+        remove: [],
+        storage: {
+          ...target,
+          set: restore,
+          remove: restore.some((entry) => entry.key === key) ? [] : [key]
+        }
+      });
+      set({ selectedId: key });
+      await loadStorage(target.area);
+      notify(`Saved “${key}”.`, 'success', undoId);
+      return true;
+    } catch (error) {
+      fail(error, 'The value could not be saved.');
+      return false;
+    }
+  }
+
+  async function removeStorageEntries(keys: string[]) {
+    const target = requireStorageTarget();
+    if (!target || !keys.length) return;
+    const entries = get().storage.entries.filter((entry) => keys.includes(entry.key));
+    try {
+      for (const key of keys) await services.pageStorage.remove(target.tabId, target.area, key);
+      const text = keys.length === 1 ? `Deleted “${keys[0]}”` : `Deleted ${keys.length} items`;
+      const undoId = await pushUndo({ label: text, restore: [], remove: [], storage: { ...target, set: entries, remove: [] } });
+      if (keys.includes(get().selectedId ?? '')) set({ selectedId: null });
+      await loadStorage(target.area);
+      notify(`${text}.`, 'success', undoId);
+    } catch (error) {
+      fail(error, 'The value could not be deleted.');
+    }
+  }
+
+  function toggleStoragePin(key: string) {
+    const { storage } = get();
+    const pinKey = storagePinKey(storage.area ?? '', storage.origin, key);
+    const pins = { ...get().storagePins };
+    if (pins[pinKey]) delete pins[pinKey];
+    else pins[pinKey] = true;
+    set({ storagePins: pins });
+    void services.persistence.saveStoragePins(pins).catch(() => undefined);
+  }
+
+  async function importStorage(payload: unknown) {
+    const target = requireStorageTarget();
+    if (!target) return;
+    try {
+      const incoming = parseStorageImportPayload(payload);
+      const existing = new Map(get().storage.entries.map((entry) => [entry.key, entry]));
+      for (const entry of incoming) await services.pageStorage.set(target.tabId, target.area, entry.key, entry.value);
+      const undoId = await pushUndo({
+        label: `Imported ${incoming.length} items`,
+        restore: [],
+        remove: [],
+        storage: {
+          ...target,
+          set: incoming.flatMap((entry) => existing.get(entry.key) ?? []),
+          remove: incoming.filter((entry) => !existing.has(entry.key)).map((entry) => entry.key)
+        }
+      });
+      await loadStorage(target.area);
+      notify(`Imported ${incoming.length} item${incoming.length === 1 ? '' : 's'}.`, 'success', undoId);
+    } catch (error) {
+      fail(error, 'Import failed.');
+    }
+  }
+
+  function exportStorage(entries: StorageEntry[], target: ExportTarget) {
+    const { storage } = get();
+    if (!storage.area) return Promise.resolve();
+    return deliver(
+      target,
+      createStorageExportPayload(entries, { storageArea: storage.area, origin: storage.origin }),
+      buildExportFilename(storage.area, get().tab.domain),
+      `${entries.length} item${entries.length === 1 ? '' : 's'}`
+    );
+  }
+
+  // ── profiles ───────────────────────────────────────────────
+
+  async function readAreaQuietly(area: StorageArea): Promise<StorageEntry[]> {
+    const { tab } = get();
+    if (tab.id === null || !tab.isWebPage) return [];
+    try {
+      const frames = await services.pageStorage.read(tab.id, area);
+      return frames[0]?.entries ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function currentProfileState() {
+    const [localStorageEntries, sessionStorageEntries] = await Promise.all([
+      readAreaQuietly('localStorage'),
+      readAreaQuietly('sessionStorage')
+    ]);
+    return { cookies: selectScopedCookies(get()), localStorageEntries, sessionStorageEntries };
+  }
+
+  async function saveProfiles(profiles: ProfileRecord[]) {
+    const sorted = [...profiles].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    set({ profiles: sorted });
+    await services.persistence.saveProfiles(sorted);
+  }
+
+  function findProfileByName(name: string) {
+    return get().profiles.find((profile) => profile.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
+  }
+
+  /** Captures the current site's cookies and storage (or all sites' cookies). */
+  async function saveProfile(name: string): Promise<ProfileRecord | null> {
+    try {
+      const existing = findProfileByName(name);
+      const state = await currentProfileState();
+      const record = createProfileRecord({
+        ...(existing ? { id: existing.id, createdAt: existing.createdAt } : {}),
+        name,
+        ...state
+      });
+      await saveProfiles([record, ...get().profiles.filter((profile) => profile.id !== record.id)]);
+      notify(`Saved profile “${record.name}” (${record.cookies.length} cookies).`, 'success');
+      return record;
+    } catch (error) {
+      fail(error, 'The profile could not be saved.');
+      return null;
+    }
+  }
+
+  async function deleteProfile(id: string) {
+    const profile = get().profiles.find((item) => item.id === id);
+    await saveProfiles(get().profiles.filter((item) => item.id !== id));
+    if (profile) notify(`Deleted profile “${profile.name}”.`, 'success');
+  }
+
+  /** Writes a profile's cookies (and storage, into the current tab). Undoable. */
+  async function applyProfile(id: string) {
+    const profile = get().profiles.find((item) => item.id === id);
+    if (!profile) return;
+    const plan = createCookieImportPlan(profile.cookies, now());
+    const existing = new Map(get().cookies.map((cookie) => [getCookieIdentityKey(cookie), cookie]));
+    const created: CookieRecord[] = [];
+    const overwritten: Cookie[] = [];
+    let failed = plan.invalidCount;
+    for (const entry of plan.validEntries) {
+      try {
+        const written = await services.cookies.set(entry);
+        const previous = existing.get(getCookieIdentityKey(written));
+        if (previous) overwritten.push(previous);
+        else created.push(written);
+      } catch {
+        failed += 1;
+      }
+    }
+
+    let storageUndo: UndoEntry['storage'];
+    const { tab } = get();
+    if (tab.id !== null && tab.isWebPage && profile.localStorageEntries.length) {
+      const before = await readAreaQuietly('localStorage');
+      const beforeMap = new Map(before.map((entry) => [entry.key, entry]));
+      try {
+        for (const entry of profile.localStorageEntries) await services.pageStorage.set(tab.id, 'localStorage', entry.key, entry.value);
+        storageUndo = {
+          tabId: tab.id,
+          area: 'localStorage',
+          set: profile.localStorageEntries.flatMap((entry) => beforeMap.get(entry.key) ?? []),
+          remove: profile.localStorageEntries.filter((entry) => !beforeMap.has(entry.key)).map((entry) => entry.key)
+        };
+      } catch {
+        failed += 1;
+      }
+    }
+
+    const undoId = await pushUndo({
+      label: `Applied “${profile.name}”`,
+      restore: overwritten,
+      remove: created,
+      ...(storageUndo ? { storage: storageUndo } : {})
+    });
+    await refreshCookies();
+    if (get().storage.area) await loadStorage(get().storage.area as StorageArea);
+    notify(
+      `Applied “${profile.name}”${failed ? `, ${failed} item${failed === 1 ? '' : 's'} skipped` : ''}. Reload the page to use it.`,
+      failed ? 'error' : 'success',
+      undoId
+    );
+  }
+
+  async function importProfile(payload: unknown): Promise<ProfileRecord | null> {
+    try {
+      const { profile } = parseProfileImportPayload(payload);
+      const existing = findProfileByName(profile.name);
+      const record = existing ? { ...profile, id: existing.id, createdAt: existing.createdAt } : profile;
+      await saveProfiles([record, ...get().profiles.filter((item) => item.id !== record.id)]);
+      notify(`Imported profile “${record.name}”.`, 'success');
+      return record;
+    } catch (error) {
+      fail(error, 'This file is not a Crumble profile.');
+      return null;
+    }
+  }
+
+  function exportProfile(id: string, target: ExportTarget) {
+    const profile = get().profiles.find((item) => item.id === id);
+    if (!profile) return Promise.resolve();
+    return deliver(target, createProfileExportPayload(profile), buildExportFilename('profile', profile.name), `profile “${profile.name}”`);
+  }
+
+  async function diffProfile(id: string) {
+    const profile = get().profiles.find((item) => item.id === id);
+    if (!profile) return null;
+    return diffProfileState(profile, await currentProfileState());
+  }
+
+  // ── settings ───────────────────────────────────────────────
+
+  function setMask(mask: boolean) {
+    const settings = { ...get().settings, mask };
+    set({ settings });
+    void services.persistence.saveSettings(settings).catch(() => undefined);
+  }
+
+  async function copy(text: string, what: string) {
+    const ok = await services.copy(text);
+    notify(ok ? `Copied ${what}.` : 'The clipboard is not available.', ok ? 'success' : 'error');
+    return ok;
+  }
+
+  return {
+    start,
+    refreshTab,
+    refreshCookies,
+    loadStorage,
+    setScope,
+    setSiteMode,
+    setSearch,
+    setFilter,
+    select,
+    notify,
+    dismissNotice,
+    undo,
+    toggleCookiePin,
+    saveCookie,
+    deleteCookies,
+    importCookies,
+    exportCookies,
+    saveStorageEntry,
+    removeStorageEntries,
+    toggleStoragePin,
+    importStorage,
+    exportStorage,
+    saveProfile,
+    deleteProfile,
+    applyProfile,
+    importProfile,
+    exportProfile,
+    diffProfile,
+    findProfileByName,
+    setMask,
+    copy
+  };
+}
+
+function pruneChanged(changedAt: Record<string, number>, stamp: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, time] of Object.entries(changedAt)) {
+    if (stamp - time < CHANGE_HIGHLIGHT_MS) out[key] = time;
+  }
+  return out;
+}

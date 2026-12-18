@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from 'vitest';
+import { getCookieIdentityKey } from '../../app/cookie-data.js';
+import { createStore } from '../core/store';
+import { createCookieService } from '../services/cookies';
+import { createPageStorageService } from '../services/page-storage';
+import { createPersistence } from '../services/persistence';
+import { createTabService } from '../services/tabs';
+import { createFakeCookies, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import { createInitialState } from './app-state';
+import { createAppController } from './controller';
+import { selectFilterCounts, selectVisibleCookies, selectVisibleStorage } from './selectors';
+
+async function setup(cookies = [
+  makeCookie({ name: 'sid', domain: 'app.example.com', value: 'abc' }),
+  makeCookie({ name: 'pref', domain: '.example.com', value: 'dark', expirationDate: 4_000_000_000 }),
+  makeCookie({ name: 'other', domain: 'other.com', value: '1' })
+]) {
+  const fakeCookies = createFakeCookies(cookies);
+  const fakeScripting = createFakeScripting({
+    0: { origin: 'https://app.example.com', local: [{ key: 'theme', value: 'dark' }, { key: 'token', value: '{"a":1}' }] }
+  });
+  const tabs = createFakeTabs();
+  const local = createMemoryArea();
+  const session = createMemoryArea();
+  const store = createStore(createInitialState());
+  const download = vi.fn(async () => true);
+  const copy = vi.fn(async () => true);
+  const controller = createAppController(store, {
+    cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
+    tabs: createTabService(tabs.api, undefined),
+    pageStorage: createPageStorageService(fakeScripting.api),
+    persistence: createPersistence(local, session),
+    download,
+    copy,
+    now: () => 1_800_000_000_000
+  });
+  const stop = await controller.start();
+  return { store, controller, fakeCookies, fakeScripting, tabs, local, session, download, copy, stop };
+}
+
+const names = (store: ReturnType<typeof createStore<ReturnType<typeof createInitialState>>>) =>
+  selectVisibleCookies(store.getState()).map((cookie) => cookie.name);
+
+describe('app controller', () => {
+  it('loads the site’s cookies and follows tab changes', async () => {
+    const { store, tabs } = await setup();
+    expect(store.getState().ready).toBe(true);
+    expect(names(store)).toEqual(['pref', 'sid']);
+    store.setState({ siteMode: 'all' });
+    expect(names(store).sort()).toEqual(['other', 'pref', 'sid']);
+    store.setState({ siteMode: 'site' });
+
+    tabs.navigate('https://other.com/');
+    await vi.waitFor(() => expect(store.getState().tab.domain).toBe('other.com'));
+    expect(names(store)).toEqual(['other']);
+  });
+
+  it('filters, counts and searches', async () => {
+    const { store, controller } = await setup();
+    expect(selectFilterCounts(store.getState())).toMatchObject({ all: 2, session: 1 });
+    controller.setFilter('session');
+    expect(names(store)).toEqual(['sid']);
+    controller.setFilter('all');
+    controller.setSearch('dark');
+    expect(names(store)).toEqual(['pref']);
+  });
+
+  it('applies live cookie changes and marks them changed', async () => {
+    const { store, fakeCookies } = await setup();
+    fakeCookies.external(makeCookie({ name: 'new', domain: 'app.example.com', value: 'x' }));
+    expect(names(store)).toContain('new');
+    const key = getCookieIdentityKey(fakeCookies.find('new')[0]!);
+    expect(store.getState().changedAt[key]).toBe(1_800_000_000_000);
+  });
+
+  it('renaming a cookie replaces it, moves its pin, and undo restores it', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const sid = fakeCookies.find('sid')[0]!;
+    controller.toggleCookiePin(sid);
+
+    const ok = await controller.saveCookie({ ...sid, name: 'session' }, sid);
+    expect(ok).toBe(true);
+    expect(fakeCookies.find('sid')).toHaveLength(0);
+    expect(fakeCookies.find('session')[0]).toMatchObject({ hostOnly: true, value: 'abc' });
+    expect(names(store)[0]).toBe('session'); // still pinned first
+    expect(store.getState().notice?.undoId).toBeTruthy();
+
+    await controller.undo();
+    expect(fakeCookies.find('session')).toHaveLength(0);
+    expect(fakeCookies.find('sid')).toHaveLength(1);
+  });
+
+  it('deletes with undo and reports failures', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const targets = selectVisibleCookies(store.getState());
+    expect(await controller.deleteCookies(targets)).toBe(2);
+    expect(store.getState().notice?.text).toBe('Deleted 2 cookies.');
+    expect(names(store)).toEqual([]);
+
+    await controller.undo(store.getState().notice?.undoId);
+    expect(fakeCookies.find('sid')).toHaveLength(1);
+    expect(fakeCookies.find('pref')[0]).toMatchObject({ domain: '.example.com', hostOnly: false });
+  });
+
+  it('imports cookies and can undo the import', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const result = await controller.importCookies([
+      { name: 'sid', value: 'replaced', domain: 'app.example.com', path: '/', hostOnly: true },
+      { name: 'fresh', value: '1', domain: 'app.example.com', path: '/' },
+      { nope: true }
+    ]);
+    expect(result).toEqual({ imported: 2, invalid: 1, failed: 0 });
+    expect(fakeCookies.find('sid')[0]!.value).toBe('replaced');
+    await controller.undo();
+    expect(fakeCookies.find('sid')[0]!.value).toBe('abc');
+    expect(fakeCookies.find('fresh')).toHaveLength(0);
+    expect(store.getState().undo).toHaveLength(0);
+  });
+
+  it('exports to a file or the clipboard', async () => {
+    const { store, controller, download, copy } = await setup();
+    await controller.exportCookies(selectVisibleCookies(store.getState()), 'file');
+    const [[filename, payload]] = download.mock.calls as unknown as [[string, Array<{ name: string }>]];
+    expect(filename).toMatch(/^crumble-cookies-app\.example\.com-.*\.json$/);
+    expect(payload.map((c) => c.name)).toEqual(['pref', 'sid']);
+    await controller.exportCookies([], 'clipboard');
+    expect(copy).toHaveBeenCalledWith('[]');
+  });
+
+  it('edits page storage with undo', async () => {
+    const { store, controller, fakeScripting } = await setup();
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    expect(selectVisibleStorage(store.getState()).map((e) => e.key)).toEqual(['theme', 'token']);
+
+    await controller.saveStorageEntry('mode', 'light', 'theme');
+    expect(fakeScripting.local()).toEqual({ token: '{"a":1}', mode: 'light' });
+    await controller.undo();
+    expect(fakeScripting.local()).toEqual({ token: '{"a":1}', theme: 'dark' });
+
+    await controller.removeStorageEntries(['token']);
+    expect(fakeScripting.local()).toEqual({ theme: 'dark' });
+    await controller.undo();
+    expect(fakeScripting.local()).toMatchObject({ token: '{"a":1}' });
+  });
+
+  it('saves a site profile, applies it later, and undoes the apply', async () => {
+    const { store, controller, fakeCookies, local } = await setup();
+    const profile = await controller.saveProfile('Logged in');
+    expect(profile?.cookies.map((c) => c.name).sort()).toEqual(['pref', 'sid']); // site only
+    expect(profile?.localStorageEntries).toHaveLength(2);
+    expect(local.data['crumble.profiles']).toHaveLength(1);
+
+    await controller.deleteCookies(fakeCookies.find('sid'));
+    await controller.applyProfile(profile!.id);
+    expect(fakeCookies.find('sid')[0]).toMatchObject({ value: 'abc', hostOnly: true });
+    expect(store.getState().notice?.text).toMatch(/Applied “Logged in”/);
+
+    await controller.undo();
+    expect(fakeCookies.find('sid')).toHaveLength(0);
+
+    const diff = await controller.diffProfile(profile!.id);
+    expect(diff?.summary.removed).toBe(1);
+  });
+
+  it('round-trips a profile through export and import', async () => {
+    const { store, controller, download } = await setup();
+    const profile = await controller.saveProfile('A');
+    await controller.exportProfile(profile!.id, 'file');
+    const payload = (download.mock.calls[0] as unknown as [string, unknown])[1];
+    await controller.deleteProfile(profile!.id);
+    expect(store.getState().profiles).toHaveLength(0);
+    const imported = await controller.importProfile(payload);
+    expect(imported?.name).toBe('A');
+    expect(await controller.importProfile({ junk: 1 })).toBeNull();
+    expect(store.getState().notice?.tone).toBe('error');
+  });
+
+  it('persists pins and the mask setting', async () => {
+    const { controller, fakeCookies, local } = await setup();
+    controller.toggleCookiePin(fakeCookies.find('pref')[0]!);
+    controller.setMask(true);
+    await vi.waitFor(() => expect(local.data['crumble.settings']).toEqual({ mask: true }));
+    expect(Object.keys(local.data['crumble.pins.cookies'] as object)).toHaveLength(1);
+  });
+
+  it('stops listening when stopped', async () => {
+    const { stop, fakeCookies } = await setup();
+    stop();
+    expect(fakeCookies.listenerCount()).toBe(0);
+  });
+});

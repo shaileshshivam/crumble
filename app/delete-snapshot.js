@@ -35,14 +35,14 @@ export function createDeleteSnapshot(cookies, reason, createdAt = new Date().toI
  *     name: string;
  *     value: string;
  *     domain: string;
- *     path?: string;
- *     secure?: boolean;
- *     httpOnly?: boolean;
- *     sameSite?: string | null;
- *     expirationDate?: number;
- *     storeId?: string;
- *     hostOnly?: boolean;
- *     partitionKey?: { topLevelSite?: string; hasCrossSiteAncestor?: boolean };
+ *     path?: string | undefined;
+ *     secure?: boolean | undefined;
+ *     httpOnly?: boolean | undefined;
+ *     sameSite?: string | null | undefined;
+ *     expirationDate?: number | undefined;
+ *     storeId?: string | undefined;
+ *     hostOnly?: boolean | undefined;
+ *     partitionKey?: { topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined };
  *   }>;
  * }}
  */
@@ -52,12 +52,12 @@ export function isDeleteSnapshot(value) {
   }
 
   const candidate = /** @type {{
-   * kind?: unknown;
-   * version?: unknown;
-   * reason?: unknown;
-   * createdAt?: unknown;
-   * count?: unknown;
-   * cookies?: unknown;
+   * kind?: unknown | undefined;
+   * version?: unknown | undefined;
+   * reason?: unknown | undefined;
+   * createdAt?: unknown | undefined;
+   * count?: unknown | undefined;
+   * cookies?: unknown | undefined;
    * }} */ (value);
 
   return (

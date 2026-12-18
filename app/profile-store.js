@@ -8,13 +8,13 @@ export const PROFILE_VERSION = 1;
 
 /**
  * @param {{
- *   id?: string;
+ *   id?: string | undefined;
  *   name: string;
  *   cookies: chrome.cookies.Cookie[];
  *   localStorageEntries: { key: string; value: string }[];
  *   sessionStorageEntries: { key: string; value: string }[];
- *   createdAt?: string;
- *   updatedAt?: string;
+ *   createdAt?: string | undefined;
+ *   updatedAt?: string | undefined;
  * }} input
  */
 export function createProfileRecord(input) {
@@ -87,7 +87,7 @@ export function upsertProfileRecord(storage, profile, storageKey = PROFILE_STORA
     const existing = records[existingIndex];
     records[existingIndex] = {
       ...profile,
-      createdAt: existing.createdAt,
+      createdAt: existing ? existing.createdAt : profile.createdAt,
       updatedAt: new Date().toISOString()
     };
   } else {
@@ -121,15 +121,15 @@ export function isProfileRecord(value) {
   if (!value || typeof value !== 'object') return false;
 
   const candidate = /** @type {{
-   *   kind?: unknown;
-   *   version?: unknown;
-   *   id?: unknown;
-   *   name?: unknown;
-   *   createdAt?: unknown;
-   *   updatedAt?: unknown;
-   *   cookies?: unknown;
-   *   localStorageEntries?: unknown;
-   *   sessionStorageEntries?: unknown;
+   *   kind?: unknown | undefined;
+   *   version?: unknown | undefined;
+   *   id?: unknown | undefined;
+   *   name?: unknown | undefined;
+   *   createdAt?: unknown | undefined;
+   *   updatedAt?: unknown | undefined;
+   *   cookies?: unknown | undefined;
+   *   localStorageEntries?: unknown | undefined;
+   *   sessionStorageEntries?: unknown | undefined;
    * }} */ (value);
 
   return (

@@ -6,7 +6,7 @@
 
 /**
  * Normalize and validate storage mutation input from UI forms.
- * @param {{ originalKey?: string | null; key: string; value: unknown }} input
+ * @param {{ originalKey?: string | null | undefined; key: string; value: unknown }} input
  * @returns {{ originalKey: string | null; key: string; value: string }}
  */
 export function normalizeStorageMutationInput(input) {

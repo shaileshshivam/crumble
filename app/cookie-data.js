@@ -14,21 +14,21 @@ export function getCookieStorageKey(cookie) {
 }
 
 /**
- * @typedef {{ topLevelSite?: string; hasCrossSiteAncestor?: boolean }} CookiePartitionKey
+ * @typedef {{ topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined }} CookiePartitionKey
  */
 
 /**
  * @typedef {{
  *   name: string;
  *   domain: string;
- *   path?: string;
- *   storeId?: string;
- *   partitionKey?: CookiePartitionKey | null;
+ *   path?: string | undefined;
+ *   storeId?: string | undefined;
+ *   partitionKey?: CookiePartitionKey | null | undefined;
  * }} CookieIdentityFields
  */
 
 /**
- * @param {{ partitionKey?: CookiePartitionKey | null }} cookie
+ * @param {{ partitionKey?: CookiePartitionKey | null | undefined }} cookie
  * @returns {string}
  */
 export function getCookiePartitionSite(cookie) {
@@ -110,7 +110,7 @@ export function unpinCookie(pinnedCookies, cookie) {
  * Chrome reports domain cookies with a leading dot and host-only cookies
  * without one, so the dot is a reliable fallback signal.
  *
- * @param {{ domain?: unknown; hostOnly?: unknown }} cookie
+ * @param {{ domain?: unknown | undefined; hostOnly?: unknown | undefined }} cookie
  * @returns {boolean}
  */
 export function resolveHostOnly(cookie) {
@@ -148,16 +148,16 @@ const VALID_SAME_SITE = new Set(['no_restriction', 'lax', 'strict', 'unspecified
  *   name: string;
  *   value: string;
  *   domain: string;
- *   path?: string;
- *   secure?: boolean;
- *   httpOnly?: boolean;
- *   sameSite?: string | null;
- *   expirationDate?: number;
- *   storeId?: string;
- *   hostOnly?: boolean;
- *   partitionKey?: CookiePartitionKey | null;
+ *   path?: string | undefined;
+ *   secure?: boolean | undefined;
+ *   httpOnly?: boolean | undefined;
+ *   sameSite?: string | null | undefined;
+ *   expirationDate?: number | undefined;
+ *   storeId?: string | undefined;
+ *   hostOnly?: boolean | undefined;
+ *   partitionKey?: CookiePartitionKey | null | undefined;
  * }} cookie
- * @param {{ nowMs?: number }} [options]
+ * @param {{ nowMs?: number | undefined }} [options]
  * @returns {chrome.cookies.SetDetails}
  */
 export function buildCookieSetDetails(cookie, options = {}) {
@@ -197,7 +197,7 @@ export function buildCookieSetDetails(cookie, options = {}) {
     details.partitionKey = partitionKey;
   }
 
-  return /** @type {chrome.cookies.SetDetails} */ (details);
+  return /** @type {chrome.cookies.SetDetails} */ (/** @type {unknown} */ (details));
 }
 
 /**
@@ -206,10 +206,10 @@ export function buildCookieSetDetails(cookie, options = {}) {
  * @param {{
  *   name: string;
  *   domain: string;
- *   path?: string;
- *   secure?: boolean;
- *   storeId?: string;
- *   partitionKey?: CookiePartitionKey | null;
+ *   path?: string | undefined;
+ *   secure?: boolean | undefined;
+ *   storeId?: string | undefined;
+ *   partitionKey?: CookiePartitionKey | null | undefined;
  * }} cookie
  * @returns {chrome.cookies.CookieDetails}
  */
@@ -226,7 +226,7 @@ export function buildCookieRemoveDetails(cookie) {
   if (partitionKey) {
     details.partitionKey = partitionKey;
   }
-  return /** @type {chrome.cookies.CookieDetails} */ (details);
+  return /** @type {chrome.cookies.CookieDetails} */ (/** @type {unknown} */ (details));
 }
 
 /**
@@ -281,7 +281,7 @@ export function groupCookiesByDomain(cookies) {
 }
 
 /**
- * @param {{domain: string; path?: string; secure?: boolean}} cookie
+ * @param {{domain: string; path?: string | undefined; secure?: boolean | undefined}} cookie
  * @returns {string}
  */
 export function deriveCookieUrl(cookie) {

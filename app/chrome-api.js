@@ -14,7 +14,7 @@ export function queryActiveTab() {
         return;
       }
 
-      resolve(tabs && tabs.length > 0 ? tabs[0] : null);
+      resolve(tabs && tabs.length > 0 ? tabs[0] ?? null : null);
     });
   });
 }

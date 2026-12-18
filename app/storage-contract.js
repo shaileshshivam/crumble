@@ -90,7 +90,7 @@ export function createStorageError(error) {
 
 /**
  * @param {unknown} response
- * @returns {response is { channel: string; ok: boolean; data?: unknown; error?: string }}
+ * @returns {response is { channel: string; ok: boolean; data?: unknown | undefined; error?: string | undefined }}
  */
 export function isStorageResponse(response) {
   if (!response || typeof response !== 'object') {
