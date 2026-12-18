@@ -118,6 +118,53 @@ const fakes = createFakeCookies([
     value: '511=abc',
     expirationDate: now + 86400 * 180,
     secure: true
+  }),
+  makeCookie({
+    name: '__Secure-3PSID',
+    domain: '.google.com',
+    value: 'g.a000kQh2x9',
+    expirationDate: now + 86400 * 400,
+    secure: true,
+    httpOnly: true,
+    sameSite: 'no_restriction'
+  }),
+  makeCookie({
+    name: '__Host-GAPS',
+    domain: 'accounts.google.com',
+    value: '1:Ksd8_v2',
+    expirationDate: now + 86400 * 365,
+    secure: true,
+    httpOnly: true
+  }),
+  makeCookie({
+    name: 'user_session_hint',
+    domain: 'api.github.com',
+    value: 'ok',
+    secure: true,
+    sameSite: 'lax'
+  }),
+  makeCookie({
+    name: '__stripe_mid',
+    domain: '.stripe.com',
+    value: 'b8f1e0f2-4a77-4f0c-9a1d-7d1c4a3b9e21',
+    expirationDate: now + 86400 * 365,
+    secure: false,
+    sameSite: 'lax'
+  }),
+  makeCookie({
+    name: 'm',
+    domain: 'm.stripe.network',
+    value: 'f5b1c2d3',
+    expirationDate: now + 86400 * 730,
+    secure: true,
+    sameSite: 'no_restriction'
+  }),
+  makeCookie({
+    name: 'dev_session',
+    domain: 'app.localhost',
+    value: '{"user":"dev","role":"admin"}',
+    secure: false,
+    sameSite: 'lax'
   })
 ]);
 

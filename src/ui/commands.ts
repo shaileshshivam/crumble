@@ -1,6 +1,6 @@
 import type { AppState } from '../state/app-state';
 import type { AppController } from '../state/controller';
-import { selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
+import { selectCookieGroups, selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
 import { isCookiePinned } from '../../app/cookie-data.js';
 import { setThemeChoice, readThemeChoice } from './theme';
 
@@ -220,6 +220,38 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       section: 'View',
       run: () => controller.setSiteMode(state.siteMode === 'all' ? 'site' : 'all')
     });
+  }
+  if (isCookies && state.siteMode === 'all') {
+    commands.push({
+      id: 'group-by-site',
+      label: state.settings.groupBySite ? 'Show all sites as one list' : 'Group cookies by site',
+      section: 'View',
+      run: () => controller.setGroupBySite(!state.settings.groupBySite)
+    });
+    if (state.settings.groupBySite) {
+      const sites = selectCookieGroups(state).map((group) => group.site);
+      commands.push(
+        {
+          id: 'site-sort',
+          label:
+            state.settings.siteSort === 'name' ? 'Sort sites by most cookies' : 'Sort sites A–Z',
+          section: 'View',
+          run: () => controller.setSiteSort(state.settings.siteSort === 'name' ? 'count' : 'name')
+        },
+        {
+          id: 'collapse-sites',
+          label: 'Collapse all sites',
+          section: 'View',
+          run: () => controller.setSitesCollapsed(sites, true)
+        },
+        {
+          id: 'expand-sites',
+          label: 'Expand all sites',
+          section: 'View',
+          run: () => controller.setSitesCollapsed(sites, false)
+        }
+      );
+    }
   }
   if (isCookies) {
     (['pinned', 'session', 'issues', 'partitioned'] as const).forEach((filter) =>

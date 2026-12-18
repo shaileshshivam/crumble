@@ -156,4 +156,27 @@ test.describe('with site access', () => {
     expect(await worker.evaluate(() => typeof chrome.sidePanel.setPanelBehavior)).toBe('function');
     expect(errors).toEqual([]);
   });
+
+  test('groups All sites by site and deletes one site', async ({ openPanel, context, siteUrl }) => {
+    const other = siteUrl.replace('app.crumble.test', 'shop.othersite.test');
+    const otherPage = await context.newPage();
+    await otherPage.goto(other);
+    expect((await context.cookies(other)).length).toBeGreaterThan(0);
+
+    const panel = await openPanel();
+    await panel.getByRole('button', { name: 'All sites' }).click();
+    const groups = panel.getByRole('list', { name: 'Cookies by site' });
+    await expect(groups.locator('.p-group-site')).toHaveText(['crumble.test', 'othersite.test']);
+    await expect(groups.locator('.p-group').first().getByText('This tab')).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Actions for othersite.test' }).click();
+    await panel.getByRole('menuitem', { name: /^Delete \d+ cookies?…$/ }).click();
+    await panel
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Delete \d+$/ })
+      .click();
+    await expect(groups.locator('.p-group-site')).toHaveText(['crumble.test']);
+    expect(await context.cookies(other)).toEqual([]);
+    expect((await context.cookies(siteUrl)).length).toBe(3);
+  });
 });

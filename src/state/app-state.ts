@@ -1,6 +1,11 @@
 import type { Cookie } from '../services/cookies';
 import type { FrameStorage, StorageArea, StorageEntry } from '../services/page-storage';
-import type { ProfileRecord, Settings, UndoEntry } from '../services/persistence';
+import {
+  DEFAULT_SETTINGS,
+  type ProfileRecord,
+  type Settings,
+  type UndoEntry
+} from '../services/persistence';
 import type { SiteAccess } from '../services/permissions';
 import type { ActiveTab } from '../services/tabs';
 
@@ -58,6 +63,8 @@ export interface AppState {
   filter: CookieFilter;
   /** Cookie identity key or storage key of the open detail view. */
   selectedId: string | null;
+  /** All sites view: sites the user collapsed (true) or expanded (false). */
+  collapsedSites: Record<string, boolean>;
 
   cookiePins: Record<string, boolean>;
   storagePins: Record<string, boolean>;
@@ -94,10 +101,11 @@ export function createInitialState(): AppState {
     search: '',
     filter: 'all',
     selectedId: null,
+    collapsedSites: {},
     cookiePins: {},
     storagePins: {},
     profiles: [],
-    settings: { mask: false },
+    settings: DEFAULT_SETTINGS,
     undo: [],
     notice: null,
     overlay: null

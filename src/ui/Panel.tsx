@@ -6,7 +6,7 @@ import { CookieDetail, StorageDetail } from './components/Detail';
 import { ConfirmDelete, ConfirmDeleteStorage, ImportDialog } from './components/Dialogs';
 import { CookieEditor, StorageEditor } from './components/Editors';
 import { FilterChips, ScopeTabs, SearchField, SiteBar, TopBar } from './components/Header';
-import { CookieList, StorageList } from './components/Lists';
+import { CookieList, GroupedCookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import {
@@ -34,6 +34,7 @@ function CookieBody() {
   const total = useAppState((s) => s.cookies.length);
   const filtered = useAppState((s) => s.search !== '' || s.filter !== 'all');
   const filter = useAppState((s) => s.filter);
+  const grouped = useAppState((s) => s.siteMode === 'all' && s.settings.groupBySite);
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
   const access = useAppState((s) => s.access);
@@ -52,8 +53,10 @@ function CookieBody() {
         <p className="p-filter-hint">
           Cookies the browser sends over plain HTTP, or will reject. Open one for details.
         </p>
-        <CookieList />
+        {grouped ? <GroupedCookieList /> : <CookieList />}
       </>
+    ) : grouped ? (
+      <GroupedCookieList />
     ) : (
       <CookieList />
     );

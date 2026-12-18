@@ -1,0 +1,133 @@
+# Crumble roadmap
+
+Sixteen milestones, built in order. Each one is shippable on its own and ends with:
+
+- unit and component tests for new logic and UI;
+- an end-to-end check in real Chromium (`npm run test:e2e`) when it touches Chrome APIs;
+- a visual check in light and dark (`npm run preview:ui`);
+- `npm run quality` passing, then one commit.
+
+**Ground rules for every milestone**
+
+- No new permissions unless the milestone says so and it's agreed first.
+- Nothing leaves the device (see `PRIVACY.md`).
+- Every destructive action is undoable and says what it will touch before it does.
+- Warnings state facts the browser enforces, never guesses.
+- Graphite tokens only; contrast is tested.
+
+Status: ⬜ not started · 🟡 in progress · ✅ done
+
+---
+
+## Phase A: see and understand
+
+### M1. Group All sites by site ✅
+
+All sites mode becomes a list of sites, each with its cookies.
+
+- Group by registrable domain (`api.github.com`, `.github.com` → **github.com**); rows show a faint subdomain prefix only when it differs.
+- Sticky site headers: letter tile, site, count (`3 of 12` while filtering), warning count, "This tab" label, ⋯ menu (copy as JSON, export, delete this site), collapse chevron.
+- Order: current site first, then A–Z or most cookies.
+- Search and filters apply to cookies first; empty sites hide; all groups open while searching; manual collapse is remembered otherwise.
+- More than 15 sites: everything except the current site starts collapsed. Summary line: `84 sites · 1,240 cookies`.
+- Bulk delete confirmation breaks the count down by site.
+- Keyboard: ↑↓ through headers and rows; ←/→ collapse/expand a header.
+- With only some sites allowed, say so: "Showing 2 sites you've allowed".
+- "Group by site" switch (on by default) and sort choice, both persisted.
+
+Done when: grouping, filtering, search, collapse, per-site actions and keyboard all work on 100+ sites without jank.
+
+Shipped notes: subdomains show under the expiry (not as a name prefix) so long cookie names stay readable; "All sites" uses a globe badge; collapse state is per panel session, grouping and sort are persisted.
+
+### M2. Reload to apply 🟡
+
+After edits, deletes, imports, profile switches and undo, the toast offers **Reload page** (cookie changes reach the page on its next request). Uses `chrome.tabs.reload`; no new permission.
+
+Done when: every mutating action offers it once (not stacked), and it reloads the inspected tab, not the active one, when pinned with `?tab=`.
+
+### M3. Change timeline ⬜
+
+A live log of cookie changes while the panel is open: added, changed (old → new value diff), removed, with Chrome's cause (`explicit`, `expired`, `expired_overwrite`, `evicted`, `overwrite` folded into "changed"). Filter by current site or all; clear; copy as JSON. Kept in memory, capped (e.g. 500 entries).
+
+Done when: logging in on a test site shows each cookie the server set, in order, with causes.
+
+### M4. Record and compare ⬜
+
+**Record** takes a snapshot of cookies and the current page's storage; **Stop** shows the diff: added, removed, changed (value and attributes), for cookies, localStorage and sessionStorage. Save a recording as a profile; restore the "before" state (undoable).
+
+Done when: record → log in → stop shows exactly what login changed.
+
+### M5. Will this cookie be sent? ⬜
+
+For a URL (default: current page) and request kind (same-site navigation, cross-site navigation, cross-site subresource), list cookies that are sent and those that aren't, each with the browser rule that excludes it: domain, path, Secure on http, SameSite, partition, expired. Pure function over the cookie list; no network.
+
+Done when: matches Chrome's own `cookies.getAll({ url })` for the sent set on the e2e site, and every exclusion names its rule.
+
+### M6. Size and limits ⬜
+
+Size per cookie (name + value bytes), per site, and the `Cookie` header for the current page. Facts only: over 4096 bytes per cookie (browser drops it), more than 180 cookies on a domain (browser evicts the oldest), header approaching common server limits (shown as information, with the size).
+
+Done when: sizes match the bytes in the header Chrome sends on the e2e site.
+
+---
+
+## Phase B: work faster
+
+### M7. Formats developers use ⬜
+
+Export and import: Playwright `storageState` (cookies + localStorage per origin), Netscape `cookies.txt`, Puppeteer cookie JSON. Copy as `fetch()` beside cURL. Auto-detect on import.
+
+Done when: a Playwright test can load an exported state and is logged in on the e2e site; `curl -b cookies.txt` sends the same cookies.
+
+### M8. Quick toggles for flags ⬜
+
+Pinned cookies or storage keys whose value is boolean-like (`true/false`, `1/0`, `on/off`, `yes/no`) show as switches in a strip above the list. Flipping writes the matching opposite form, optionally reloads.
+
+Done when: toggling a localStorage flag updates the page and survives reopening the panel.
+
+### M9. Lock a value ⬜
+
+Lock a cookie at its current value. While the panel is open, if the site changes or removes it, Crumble restores it and logs it in the timeline. Clear "Locked" marker; unlock from the row or detail. Locks are per cookie identity and persisted, but only enforced while the panel is open (stated in the UI).
+
+Done when: a page script overwriting a locked cookie is reverted within one change event, without loops.
+
+### M10. Reset presets ⬜
+
+"Fresh visit" (this site's cookies + local + session storage) and "Log out" (session cookies only; no name-based guessing). Preview lists what will go; one undo restores everything.
+
+### M11. Power search ⬜
+
+Query syntax with chips: `site:`, `name:`, `value:`, `secure:yes|no`, `httponly`, `session`, `partitioned`, `type:jwt|json|url|base64`, `expires:<1d`, `size:>1kb`. Plain words still search names, values and domains. Typing `site:` suggests sites.
+
+Done when: every operator has tests, and invalid queries explain themselves instead of matching nothing.
+
+### M12. Smarter editing ⬜
+
+Editor gains: formatted JSON editing with validation; one-click URL and Base64 encode/decode; expiry presets (+1h, +1d, +30d, session); JWT payload editing, re-encoded and clearly labelled as unsigned or keeping the original (now invalid) signature, for testing.
+
+---
+
+## Phase C: polish and reach
+
+### M13. Settings ⬜
+
+A settings sheet: theme, mask by default, density (comfortable/compact), group by site, sort, timeline size, reload prompt on/off. Everything that was a hidden toggle lives here too.
+
+### M14. Live storage updates ⬜
+
+Local and session storage refresh when the page changes them. Uses a small listener registered only on sites the user has allowed (`scripting.registerContentScripts`, no new permission), removed when access is withdrawn.
+
+### M15. IndexedDB and Cache Storage (read-only) ⬜
+
+New scopes listing databases, object stores and records (paged), and caches with their request URLs. Read-only first; values decoded with the existing viewer.
+
+### M16. DevTools panel ⬜
+
+The same UI as a DevTools panel, inspecting the inspected window's tab. Shares all code; only the tab source differs (like `?tab=`).
+
+---
+
+## Not planned
+
+- Syncing profiles or settings across devices: data would leave the device.
+- Analytics or telemetry of any kind.

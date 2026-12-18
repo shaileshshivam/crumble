@@ -213,7 +213,13 @@ describe('app controller', () => {
     const { controller, fakeCookies, local } = await setup();
     controller.toggleCookiePin(fakeCookies.find('pref')[0]!);
     controller.setMask(true);
-    await vi.waitFor(() => expect(local.data['crumble.settings']).toEqual({ mask: true }));
+    await vi.waitFor(() =>
+      expect(local.data['crumble.settings']).toEqual({
+        mask: true,
+        groupBySite: true,
+        siteSort: 'name'
+      })
+    );
     expect(Object.keys(local.data['crumble.pins.cookies'] as object)).toHaveLength(1);
   });
 

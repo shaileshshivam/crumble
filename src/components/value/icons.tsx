@@ -111,6 +111,11 @@ export const RefreshIcon = path(
 export const SunIcon = path(
   'M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4'
 );
+export const GlobeIcon = path(
+  'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z M3.5 12h17 M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9s1.2-6.5 3.6-9Z'
+);
+export const GroupIcon = path('M3 7.5h6.5l2 2H21V19H3Z M3 7.5V5h6');
+export const SortIcon = path('M7 4v16 M3.5 16.5 7 20l3.5-3.5 M13 6h8 M13 12h6 M13 18h4');
 export const MoonIcon = path('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z');
 
 export function BrandMark({ size = 22 }: { size?: number }) {

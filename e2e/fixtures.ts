@@ -54,7 +54,7 @@ export const test = base.extend<Fixtures>({
       args: [
         `--disable-extensions-except=${dir}`,
         `--load-extension=${dir}`,
-        '--host-resolver-rules=MAP *.crumble.test 127.0.0.1, MAP crumble.test 127.0.0.1'
+        '--host-resolver-rules=MAP *.crumble.test 127.0.0.1, MAP crumble.test 127.0.0.1, MAP *.othersite.test 127.0.0.1'
       ]
     });
     context.on('weberror', (error) => errors.push(String(error.error())));

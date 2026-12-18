@@ -2,13 +2,16 @@ import { useEffect, useRef, type RefObject } from 'react';
 import {
   BrandMark,
   EyeIcon,
+  GlobeIcon,
+  GroupIcon,
+  SortIcon,
   EyeOffIcon,
   MoreIcon,
   MoonIcon,
   SearchIcon,
   SunIcon
 } from '../../components/value/icons';
-import { selectFilterCounts, selectScopedCookies } from '../../state/selectors';
+import { selectFilterCounts, selectScopedCookies, selectSiteCount } from '../../state/selectors';
 import type { CookieFilter, Scope } from '../../state/app-state';
 import { useAppState, useController } from '../app-context';
 import { useTheme } from '../theme';
@@ -147,6 +150,10 @@ export function SiteBar() {
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
   const origin = useAppState((s) => s.storage.origin);
+  const settings = useAppState((s) => s.settings);
+  const siteCount = useAppState(selectSiteCount);
+  const cookieCount = useAppState((s) => selectScopedCookies(s).length);
+  const allSites = scope === 'cookies' && siteMode === 'all';
   const label =
     scope !== 'cookies' ? origin || tab.domain : siteMode === 'all' ? 'All sites' : tab.domain;
   const initial = (label.replace(/^https?:\/\/(www\.)?/, '')[0] ?? '?').toUpperCase();
@@ -154,13 +161,55 @@ export function SiteBar() {
   return (
     <div className="p-site">
       <span className="p-site-badge" aria-hidden="true">
-        {initial}
+        {allSites ? <GlobeIcon size={12} /> : initial}
       </span>
       <span className="p-site-name" title={label}>
         {label}
       </span>
+      {allSites ? (
+        <span className="p-site-meta">
+          {siteCount} {siteCount === 1 ? 'site' : 'sites'} · {cookieCount}{' '}
+          {cookieCount === 1 ? 'cookie' : 'cookies'}
+        </span>
+      ) : null}
       {tab.incognito ? <span className="p-tag">Incognito</span> : null}
       <span className="p-spacer" />
+      {allSites ? (
+        <>
+          {settings.groupBySite ? (
+            <button
+              type="button"
+              className="p-icon-btn is-small"
+              title={
+                settings.siteSort === 'name'
+                  ? 'Sorted A–Z. Sort by most cookies'
+                  : 'Sorted by most cookies. Sort A–Z'
+              }
+              aria-label={
+                settings.siteSort === 'name' ? 'Sort sites by most cookies' : 'Sort sites A to Z'
+              }
+              onClick={() =>
+                controller.setSiteSort(settings.siteSort === 'name' ? 'count' : 'name')
+              }
+            >
+              <SortIcon size={15} />
+              <span className="p-icon-btn-label">
+                {settings.siteSort === 'name' ? 'A–Z' : 'Most'}
+              </span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`p-icon-btn is-small${settings.groupBySite ? ' is-on' : ''}`}
+            title="Group by site"
+            aria-label="Group by site"
+            aria-pressed={settings.groupBySite}
+            onClick={() => controller.setGroupBySite(!settings.groupBySite)}
+          >
+            <GroupIcon size={15} />
+          </button>
+        </>
+      ) : null}
       {scope === 'cookies' && tab.isWebPage ? (
         <button
           type="button"

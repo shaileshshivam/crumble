@@ -18,9 +18,17 @@ export type ProfileRecord = ReturnType<
   typeof import('../../app/profile-store.js').createProfileRecord
 >;
 
+export type SiteSort = 'name' | 'count';
+
 export interface Settings {
   mask: boolean;
+  /** All sites view: group cookies under their site. */
+  groupBySite: boolean;
+  /** All sites view: order of site groups (the current site always leads). */
+  siteSort: SiteSort;
 }
+
+export const DEFAULT_SETTINGS: Settings = { mask: false, groupBySite: true, siteSort: 'name' };
 
 export interface UndoEntry {
   id: string;
@@ -82,7 +90,7 @@ export const DEFAULT_STATE: PersistedState = {
   cookiePins: {},
   storagePins: {},
   profiles: [],
-  settings: { mask: false },
+  settings: DEFAULT_SETTINGS,
   undo: []
 };
 
@@ -210,7 +218,11 @@ function asBooleanRecord(value: unknown): Record<string, boolean> {
 
 function asSettings(value: unknown): Settings {
   const candidate = value && typeof value === 'object' ? (value as Partial<Settings>) : {};
-  return { mask: candidate.mask === true };
+  return {
+    mask: candidate.mask === true,
+    groupBySite: candidate.groupBySite !== false,
+    siteSort: candidate.siteSort === 'count' ? 'count' : 'name'
+  };
 }
 
 function isUndoEntry(value: unknown): value is UndoEntry {

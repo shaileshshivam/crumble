@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckIcon, LockIcon, WarnIcon } from '../../components/value/icons';
+import { selectSiteCount } from '../../state/selectors';
 import { useAppState, useController } from '../app-context';
 
 const NOTICE_MS = { success: 2200, info: 3000, error: 6000, undo: 6000 };
@@ -165,6 +166,7 @@ export function AccessBanner() {
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
   const scope = useAppState((s) => s.scope);
+  const siteCount = useAppState(selectSiteCount);
   if (!access || !tab.isWebPage) return null;
 
   if (!access.site) {
@@ -201,7 +203,9 @@ export function AccessBanner() {
   if (!access.all && siteMode === 'all' && scope === 'cookies') {
     return (
       <div className="p-access is-compact">
-        <span>Showing only sites you’ve allowed.</span>
+        <span>
+          Showing {siteCount} {siteCount === 1 ? 'site' : 'sites'} you’ve allowed.
+        </span>
         <button
           type="button"
           className="p-link-btn"

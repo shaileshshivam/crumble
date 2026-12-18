@@ -349,4 +349,50 @@ describe('panel', () => {
     await waitFor(() => expect(fakeCookies.find('session_id')[0]?.secure).toBe(true));
     expect(await screen.findByText(/Saved “session_id”/)).toBeTruthy();
   });
+
+  it('groups All sites by site, with collapse, search counts and site actions', async () => {
+    await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'All sites' }));
+    const groups = await screen.findByRole('list', { name: 'Cookies by site' });
+    const toggles = within(groups).getAllByRole('button', { expanded: true });
+    expect(toggles.map((t) => t.querySelector('.p-group-site')?.textContent)).toEqual([
+      'example.com',
+      'other.com'
+    ]);
+    expect(within(toggles[0]!).getByText('This tab')).toBeTruthy();
+    expect(screen.getByText('2 sites · 3 cookies')).toBeTruthy();
+
+    // Collapse with a click, expand with the keyboard.
+    fireEvent.click(toggles[0]!);
+    expect(screen.queryByRole('list', { name: 'example.com cookies' })).toBeNull();
+    fireEvent.keyDown(toggles[0]!, { key: 'ArrowRight' });
+    expect(screen.getByRole('list', { name: 'example.com cookies' })).toBeTruthy();
+
+    // Search narrows sites and shows "n of total".
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'theme' } });
+    expect(screen.queryByText('other.com')).toBeNull();
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+
+    // Per-site actions.
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for other.com' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete 1 cookie…' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Delete 1 cookie from other.com?' })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Back to one flat list.
+    fireEvent.click(screen.getByRole('button', { name: 'Group by site' }));
+    expect(screen.queryByRole('list', { name: 'Cookies by site' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Cookies' })).toBeTruthy();
+  });
+
+  it('breaks a multi-site delete down by site', async () => {
+    await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'All sites' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete 3 shown cookies/ }));
+    expect(await screen.findByText('example.com 2 · other.com 1')).toBeTruthy();
+  });
 });

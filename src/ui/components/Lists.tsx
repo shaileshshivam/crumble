@@ -1,17 +1,19 @@
-import { memo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   getCookieIdentityKey,
   getCookiePartitionSite,
   isCookiePinned
 } from '../../../app/cookie-data.js';
 import { CopyButton } from '../../components/value/CopyButton';
-import { KindIcons } from '../../components/value/icons';
+import { ChevronIcon, KindIcons, MoreIcon } from '../../components/value/icons';
 import {
   policyIssues,
+  selectCookieGroups,
   selectVisibleCookies,
   selectVisibleStorage,
   storagePinKey
 } from '../../state/selectors';
+import type { CookieGroup } from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
 import {
@@ -30,8 +32,11 @@ import {
 /** Arrow keys move between rows; C copies the focused row's value. */
 function onListKeyDown(event: KeyboardEvent<HTMLElement>) {
   const target = event.target as HTMLElement;
-  if (!target.classList.contains('p-row-main')) return;
-  const rows = [...(event.currentTarget.querySelectorAll<HTMLElement>('.p-row-main') ?? [])];
+  const isRow = target.classList.contains('p-row-main');
+  if (!isRow && !target.classList.contains('p-group-toggle')) return;
+  const rows = [
+    ...(event.currentTarget.querySelectorAll<HTMLElement>('.p-row-main, .p-group-toggle') ?? [])
+  ];
   const index = rows.indexOf(target);
   const focus = (i: number) => {
     event.preventDefault();
@@ -53,6 +58,7 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>) {
       return focus(rows.length - 1);
     case 'c':
     case 'C':
+      if (!isRow) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       target.parentElement?.querySelector<HTMLButtonElement>('.p-row-copy')?.click();
@@ -63,6 +69,8 @@ interface RowProps {
   id: string;
   icon: ReactNode;
   name: string;
+  /** Subdomain shown under the meta in the grouped view, e.g. "api". */
+  subdomain?: string;
   tags: Array<{ label: string; tone?: 'warn'; title?: string }>;
   preview: string;
   /** Hide the value (shoulder-surfing protection); type tags stay visible. */
@@ -116,6 +124,11 @@ const Row = memo(function Row(props: RowProps) {
         </span>
         <span className={`p-row-meta${props.metaTone ? ` is-${props.metaTone}` : ''}`}>
           {props.meta}
+          {props.subdomain ? (
+            <span className="p-row-sub" title={`Set for ${props.subdomain}`}>
+              {props.subdomain}
+            </span>
+          ) : null}
         </span>
       </button>
       <CopyButton
@@ -134,62 +147,237 @@ function useNow() {
   return now;
 }
 
-export function CookieList() {
+/** Props shared by every cookie row, in the flat and grouped lists. */
+function useCookieRowProps() {
   const controller = useController();
-  const cookies = useAppState(selectVisibleCookies);
   const pins = useAppState((s) => s.cookiePins);
   const mask = useAppState((s) => s.settings.mask);
-  const siteMode = useAppState((s) => s.siteMode);
   const changedAt = useAppState((s) => s.changedAt);
   const now = useNow();
   const onCopied = (label: string) =>
     controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
 
+  return (cookie: Cookie, meta: 'expiry' | 'host', site?: string) => {
+    const id = getCookieIdentityKey(cookie);
+    const Icon = KindIcons[cookieKind(cookie)];
+    const tags: RowProps['tags'] = [];
+    const tag = valueTag(cookie.value);
+    if (tag) tags.push({ label: tag });
+    const partition = getCookiePartitionSite(cookie);
+    if (partition) tags.push({ label: 'Partitioned', title: partitionHint(partition) });
+    const issues = policyIssues(cookie);
+    const [firstIssue] = issues;
+    if (firstIssue) {
+      tags.push({
+        label:
+          issues.length > 1
+            ? `${shortIssue(firstIssue)} +${issues.length - 1}`
+            : shortIssue(firstIssue),
+        tone: 'warn',
+        title: issues.map(explainIssue).join('\n')
+      });
+    }
+    const host = hostOf(cookie);
+    const subdomain =
+      site && host !== site && host.endsWith(`.${site}`) ? host.slice(0, -site.length - 1) : '';
+    return (
+      <Row
+        key={id}
+        id={id}
+        icon={<Icon size={15} />}
+        name={cookie.name}
+        {...(subdomain ? { subdomain } : {})}
+        tags={tags}
+        preview={cookie.value}
+        masked={mask}
+        meta={meta === 'host' ? host : shortExpiry(cookie, now)}
+        {...(meta === 'expiry' && expiresSoon(cookie, now) ? { metaTone: 'warn' as const } : {})}
+        pinned={isCookiePinned(pins, cookie)}
+        changedAt={changedAt[id]}
+        copyText={cookie.value}
+        onOpen={() => controller.select(id)}
+        onCopied={onCopied}
+      />
+    );
+  };
+}
+
+export function CookieList() {
+  const cookies = useAppState(selectVisibleCookies);
+  const siteMode = useAppState((s) => s.siteMode);
+  const row = useCookieRowProps();
   return (
     <ul className="p-list" aria-label="Cookies" onKeyDown={onListKeyDown}>
-      {cookies.map((cookie) => {
-        const id = getCookieIdentityKey(cookie);
-        const kind = cookieKind(cookie);
-        const Icon = KindIcons[kind];
-        const tag = valueTag(cookie.value);
-        const tags: RowProps['tags'] = [];
-        if (tag) tags.push({ label: tag });
-        const partition = getCookiePartitionSite(cookie);
-        if (partition) tags.push({ label: 'Partitioned', title: partitionHint(partition) });
-        const issues = policyIssues(cookie);
-        const [firstIssue] = issues;
-        if (firstIssue) {
-          tags.push({
-            label:
-              issues.length > 1
-                ? `${shortIssue(firstIssue)} +${issues.length - 1}`
-                : shortIssue(firstIssue),
-            tone: 'warn',
-            title: issues.map(explainIssue).join('\n')
-          });
-        }
+      {cookies.map((cookie) => row(cookie, siteMode === 'all' ? 'host' : 'expiry'))}
+    </ul>
+  );
+}
+
+/** More than this many sites: groups other than the current one start collapsed. */
+export const AUTO_COLLAPSE_SITES = 15;
+
+/** All sites view, grouped: one collapsible section per site. */
+export function GroupedCookieList() {
+  const controller = useController();
+  const groups = useAppState(selectCookieGroups);
+  const collapsedSites = useAppState((s) => s.collapsedSites);
+  const filtering = useAppState((s) => s.search.trim() !== '' || s.filter !== 'all');
+  const row = useCookieRowProps();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+
+  const autoCollapse = groups.length > AUTO_COLLAPSE_SITES;
+  // While searching or filtering every match is shown; otherwise the user's choice wins.
+  const isCollapsed = (group: CookieGroup) =>
+    filtering ? false : (collapsedSites[group.site] ?? (autoCollapse && !group.current));
+
+  return (
+    <ul className="p-groups" aria-label="Cookies by site" onKeyDown={onListKeyDown}>
+      {groups.map((group) => {
+        const collapsed = isCollapsed(group);
+        const listId = `site-${group.site}`;
+        const count = group.cookies.length;
         return (
-          <Row
-            key={id}
-            id={id}
-            icon={<Icon size={15} />}
-            name={cookie.name}
-            tags={tags}
-            preview={cookie.value}
-            masked={mask}
-            meta={siteMode === 'all' ? hostOf(cookie) : shortExpiry(cookie, now)}
-            {...(siteMode !== 'all' && expiresSoon(cookie, now)
-              ? { metaTone: 'warn' as const }
-              : {})}
-            pinned={isCookiePinned(pins, cookie)}
-            changedAt={changedAt[id]}
-            copyText={cookie.value}
-            onOpen={() => controller.select(id)}
-            onCopied={onCopied}
-          />
+          <li key={group.site} className="p-group">
+            <div className="p-group-head">
+              <button
+                type="button"
+                className="p-group-toggle"
+                aria-expanded={!collapsed}
+                aria-controls={collapsed ? undefined : listId}
+                onClick={() => controller.setSitesCollapsed([group.site], !collapsed)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft' && !collapsed) {
+                    event.preventDefault();
+                    controller.setSitesCollapsed([group.site], true);
+                  } else if (event.key === 'ArrowRight' && collapsed) {
+                    event.preventDefault();
+                    controller.setSitesCollapsed([group.site], false);
+                  }
+                }}
+              >
+                <ChevronIcon size={11} className="p-group-chev" />
+                <span className="p-group-badge" aria-hidden="true">
+                  {(group.site[0] ?? '?').toUpperCase()}
+                </span>
+                <span className="p-group-site">{group.site}</span>
+                {group.current ? <span className="p-tag is-current">This tab</span> : null}
+                <span className="p-spacer" />
+                {group.warnings ? (
+                  <span className="p-group-warn" title={`${group.warnings} with warnings`}>
+                    <span className="p-dot is-warn" aria-hidden="true" />
+                    {group.warnings}
+                    <span className="p-visually-hidden"> with warnings</span>
+                  </span>
+                ) : null}
+                <span className="p-group-count">
+                  {filtering && count !== group.total ? `${count} of ${group.total}` : count}
+                  <span className="p-visually-hidden"> {count === 1 ? 'cookie' : 'cookies'}</span>
+                </span>
+              </button>
+              <div className="p-menu-anchor">
+                <button
+                  type="button"
+                  className="p-icon-btn p-group-more"
+                  aria-label={`Actions for ${group.site}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuFor === group.site}
+                  onClick={() => setMenuFor(menuFor === group.site ? null : group.site)}
+                >
+                  <MoreIcon size={15} />
+                </button>
+                {menuFor === group.site ? (
+                  <SiteMenu group={group} onClose={() => setMenuFor(null)} />
+                ) : null}
+              </div>
+            </div>
+            {collapsed ? null : (
+              <ul className="p-list" id={listId} aria-label={`${group.site} cookies`}>
+                {group.cookies.map((cookie) => row(cookie, 'expiry', group.site))}
+              </ul>
+            )}
+          </li>
         );
       })}
     </ul>
+  );
+}
+
+function SiteMenu({ group, onClose }: { group: CookieGroup; onClose(): void }) {
+  const controller = useController();
+  const ref = useRef<HTMLDivElement>(null);
+  const count = group.cookies.length;
+  const noun = count === 1 ? 'cookie' : 'cookies';
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, []);
+
+  const run = (action: () => void) => () => {
+    onClose();
+    action();
+  };
+  const items: Array<{ label: string; danger?: boolean; run(): void }> = [
+    {
+      label: `Copy ${count} ${noun} as JSON`,
+      run: run(() => void controller.exportCookies(group.cookies, 'clipboard'))
+    },
+    {
+      label: `Export ${count} ${noun} to file`,
+      run: run(() => void controller.exportCookies(group.cookies, 'file'))
+    },
+    {
+      label: `Delete ${count} ${noun}…`,
+      danger: true,
+      run: run(() =>
+        controller.open({
+          kind: 'confirm-delete',
+          title: `Delete ${count} ${noun} from ${group.site}?`,
+          cookies: group.cookies
+        })
+      )
+    }
+  ];
+
+  return (
+    <div
+      ref={ref}
+      className="p-pop p-menu p-site-menu"
+      role="menu"
+      aria-label={`Actions for ${group.site}`}
+      onKeyDown={(event) => {
+        const menuItems = [
+          ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+        ];
+        const index = menuItems.indexOf(document.activeElement as HTMLElement);
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+          ref.current?.parentElement?.querySelector<HTMLElement>('.p-group-more')?.focus();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          const next =
+            (index + (event.key === 'ArrowDown' ? 1 : -1) + menuItems.length) % menuItems.length;
+          menuItems[next]?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose();
+      }}
+    >
+      {items.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          className={`p-menu-item${item.danger ? ' is-danger' : ''}`}
+          onClick={item.run}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

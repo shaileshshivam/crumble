@@ -697,10 +697,29 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   // ── settings ───────────────────────────────────────────────
 
-  function setMask(mask: boolean) {
-    const settings = { ...get().settings, mask };
+  function updateSettings(patch: Partial<AppState['settings']>) {
+    const settings = { ...get().settings, ...patch };
     set({ settings });
     void services.persistence.saveSettings(settings).catch(() => undefined);
+  }
+
+  function setMask(mask: boolean) {
+    updateSettings({ mask });
+  }
+
+  function setGroupBySite(groupBySite: boolean) {
+    updateSettings({ groupBySite });
+  }
+
+  function setSiteSort(siteSort: AppState['settings']['siteSort']) {
+    updateSettings({ siteSort });
+  }
+
+  /** Collapse or expand site groups in the All sites view (kept for this panel session). */
+  function setSitesCollapsed(sites: string[], collapsed: boolean) {
+    const collapsedSites = { ...get().collapsedSites };
+    for (const site of sites) collapsedSites[site] = collapsed;
+    set({ collapsedSites });
   }
 
   async function copy(text: string, what: string) {
@@ -766,7 +785,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     toggleCookiePin,
     toggleStoragePin,
     findProfileByName,
-    setMask
+    setMask,
+    setGroupBySite,
+    setSiteSort,
+    setSitesCollapsed
   };
 }
 

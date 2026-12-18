@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CloseIcon } from '../../components/value/icons';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
+import { siteOfCookie } from '../../state/selectors';
 import { hostOf } from '../format';
 import { detectImportKind, type ImportKind } from '../import-kind';
 
@@ -83,7 +84,12 @@ const PREVIEW = 8;
 export function ConfirmDelete({ title, cookies }: { title: string; cookies: Cookie[] }) {
   const controller = useController();
   const [busy, setBusy] = useState(false);
-  const domains = new Set(cookies.map(hostOf));
+  const bySite = new Map<string, number>();
+  for (const cookie of cookies) {
+    const site = siteOfCookie(cookie);
+    bySite.set(site, (bySite.get(site) ?? 0) + 1);
+  }
+  const sites = [...bySite].sort((a, b) => b[1] - a[1]);
   return (
     <Dialog
       title={title}
@@ -114,9 +120,18 @@ export function ConfirmDelete({ title, cookies }: { title: string; cookies: Cook
       }
     >
       <p className="p-dialog-text">
-        {cookies.length} cookie{cookies.length === 1 ? '' : 's'} from {domains.size} domain
-        {domains.size === 1 ? '' : 's'}. Sites may sign you out.
+        {cookies.length} cookie{cookies.length === 1 ? '' : 's'} from {sites.length} site
+        {sites.length === 1 ? '' : 's'}. Sites may sign you out.
       </p>
+      {sites.length > 1 ? (
+        <p className="p-site-breakdown">
+          {sites
+            .slice(0, 4)
+            .map(([site, count]) => `${site} ${count}`)
+            .join(' · ')}
+          {sites.length > 4 ? ` · ${sites.length - 4} more` : ''}
+        </p>
+      ) : null}
       <ul className="p-preview-list">
         {cookies.slice(0, PREVIEW).map((cookie) => (
           <li
