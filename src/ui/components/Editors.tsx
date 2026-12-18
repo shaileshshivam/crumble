@@ -1,10 +1,22 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CloseIcon } from '../../components/value/icons';
 import { decodeValue, primaryValueTag } from '../../lib/value-decoder';
+import {
+  base64Decode,
+  base64Encode,
+  checkJson,
+  encodeJwt,
+  presetExpiryMs,
+  splitJwt,
+  urlDecode,
+  urlEncode,
+  type ExpiryPreset
+} from '../../lib/value-transforms';
 import type { Cookie } from '../../services/cookies';
 import {
   draftFromCookie,
   recordFromDraft,
+  toLocalInput,
   validateCookieDraft,
   type CookieDraft,
   type SameSite
@@ -105,51 +117,216 @@ function Field({
   );
 }
 
+type Mode = 'keep' | 'unsigned';
+
+/** Payload editor for a raw JWT. Nothing is signed; the label says so. */
+function JwtEditor({
+  token,
+  onApply,
+  onCancel
+}: {
+  token: string;
+  onApply(value: string, mode: Mode): void;
+  onCancel(): void;
+}) {
+  const parts = splitJwt(token);
+  const [text, setText] = useState(() => JSON.stringify(parts?.payload ?? {}, null, 2));
+  const [mode, setMode] = useState<Mode>('keep');
+  const id = useId();
+  if (!parts) return null;
+  const check = checkJson(text);
+  const invalid =
+    check.kind === 'invalid'
+      ? check.message
+      : check.kind === 'not-json'
+        ? 'Enter a JSON object or array.'
+        : null;
+  return (
+    <div className="p-jwt-edit" role="group" aria-label="JWT payload">
+      <label htmlFor={id} className="p-label">
+        Payload
+      </label>
+      <textarea
+        id={id}
+        className="p-input p-textarea"
+        spellCheck={false}
+        rows={Math.min(12, Math.max(4, text.split('\n').length))}
+        value={text}
+        aria-invalid={Boolean(invalid)}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {invalid ? <p className="p-field-warn">{invalid}</p> : null}
+      <fieldset className="p-jwt-modes">
+        <legend className="p-label">Signature</legend>
+        <label className="p-check">
+          <input
+            type="radio"
+            name={`${id}-mode`}
+            checked={mode === 'keep'}
+            onChange={() => setMode('keep')}
+          />
+          <span>
+            Keep the original
+            <span className="p-check-sub"> (it won’t match the new payload)</span>
+          </span>
+        </label>
+        <label className="p-check">
+          <input
+            type="radio"
+            name={`${id}-mode`}
+            checked={mode === 'unsigned'}
+            onChange={() => setMode('unsigned')}
+          />
+          <span>
+            Unsigned
+            <span className="p-check-sub"> (alg: none, no signature)</span>
+          </span>
+        </label>
+      </fieldset>
+      <div className="p-jwt-actions">
+        <button type="button" className="p-btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="p-btn is-primary"
+          disabled={Boolean(invalid)}
+          onClick={() =>
+            check.kind === 'valid' && onApply(encodeJwt(parts, check.data, mode), mode)
+          }
+        >
+          Apply to value
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ValueField({ value, onChange }: { value: string; onChange(value: string): void }) {
   const decoded = decodeValue(value);
   const tag = primaryValueTag(decoded);
-  const canFormat = decoded.kind === 'json' && decoded.steps.length === 0;
-  const hint = tag ? (
-    <>
-      Detected <strong>{tag}</strong>
-      {canFormat ? (
-        <>
-          {' · '}
-          <button
-            type="button"
-            className="p-link-btn is-inline"
-            onClick={() => onChange(JSON.stringify(JSON.parse(value), null, 2))}
-          >
-            Format
-          </button>
-          {' · '}
-          <button
-            type="button"
-            className="p-link-btn is-inline"
-            onClick={() => onChange(JSON.stringify(JSON.parse(value)))}
-          >
-            Minify
-          </button>
-        </>
-      ) : null}
-    </>
-  ) : null;
+  const json = checkJson(value);
+  const canFormat = json.kind === 'valid';
+  const [history, setHistory] = useState<string[]>([]);
+  const [editingJwt, setEditingJwt] = useState(false);
+  const [jwtNote, setJwtNote] = useState<{ value: string; mode: Mode } | null>(null);
+
+  const apply = (next: string) => {
+    setHistory((h) => [...h.slice(-19), value]);
+    onChange(next);
+  };
+  const isJwt = decoded.kind === 'jwt' && splitJwt(value) !== null;
+  const actions: Array<[string, string | null]> = [
+    ['URL decode', urlDecode(value)],
+    ['URL encode', value && !isJwt ? urlEncode(value) : null],
+    ['Base64 decode', isJwt ? null : base64Decode(value)],
+    ['Base64 encode', value && !isJwt ? base64Encode(value) : null]
+  ];
+  const note =
+    jwtNote && jwtNote.value === value
+      ? jwtNote.mode === 'keep'
+        ? 'Edited JWT: keeps the original signature, which no longer matches. For testing.'
+        : 'Edited JWT: unsigned (alg: none). For testing.'
+      : null;
+
+  const hint =
+    json.kind === 'invalid' ? (
+      <span className="p-field-warn">{json.message}</span>
+    ) : note ? (
+      <span className="p-field-warn">{note}</span>
+    ) : tag ? (
+      <>
+        Detected <strong>{tag}</strong>
+        {canFormat ? (
+          <>
+            {' · '}
+            <button
+              type="button"
+              className="p-link-btn is-inline"
+              onClick={() => apply(JSON.stringify(json.data, null, 2))}
+            >
+              Format
+            </button>
+            {' · '}
+            <button
+              type="button"
+              className="p-link-btn is-inline"
+              onClick={() => apply(JSON.stringify(json.data))}
+            >
+              Minify
+            </button>
+          </>
+        ) : null}
+      </>
+    ) : null;
+
   return (
     <Field label="Value" hint={hint}>
       {(id, describedBy) => (
-        <textarea
-          id={id}
-          className="p-input p-textarea"
-          spellCheck={false}
-          rows={Math.min(10, Math.max(3, value.split('\n').length))}
-          value={value}
-          aria-describedby={describedBy}
-          onChange={(event) => onChange(event.target.value)}
-        />
+        <>
+          <textarea
+            id={id}
+            className="p-input p-textarea"
+            spellCheck={false}
+            rows={Math.min(10, Math.max(3, value.split('\n').length))}
+            value={value}
+            aria-describedby={describedBy}
+            aria-invalid={json.kind === 'invalid'}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <div className="p-transforms" role="group" aria-label="Transform value">
+            {isJwt && !editingJwt ? (
+              <button type="button" className="p-chip-btn" onClick={() => setEditingJwt(true)}>
+                Edit JWT payload
+              </button>
+            ) : null}
+            {actions.map(([label, next]) =>
+              next !== null ? (
+                <button
+                  key={label}
+                  type="button"
+                  className="p-chip-btn"
+                  onClick={() => apply(next)}
+                >
+                  {label}
+                </button>
+              ) : null
+            )}
+            {history.length ? (
+              <button
+                type="button"
+                className="p-chip-btn is-quiet"
+                onClick={() => {
+                  onChange(history[history.length - 1]!);
+                  setHistory((h) => h.slice(0, -1));
+                }}
+              >
+                Undo
+              </button>
+            ) : null}
+          </div>
+          {editingJwt ? (
+            <JwtEditor
+              token={value}
+              onCancel={() => setEditingJwt(false)}
+              onApply={(next, mode) => {
+                apply(next);
+                setJwtNote({ value: next, mode });
+                setEditingJwt(false);
+              }}
+            />
+          ) : null}
+        </>
       )}
     </Field>
   );
 }
+
+const PRESETS: Array<[ExpiryPreset, string]> = [
+  ['1h', 'In 1 hour'],
+  ['1d', 'In 1 day'],
+  ['30d', 'In 30 days']
+];
 
 export function CookieEditor({ cookie }: { cookie: Cookie | null }) {
   const controller = useController();
@@ -272,6 +449,21 @@ export function CookieEditor({ cookie }: { cookie: Cookie | null }) {
           >
             On a date
           </button>
+        </div>
+        <div className="p-transforms" role="group" aria-label="Expiry presets">
+          {PRESETS.map(([preset, label]) => (
+            <button
+              key={preset}
+              type="button"
+              className="p-chip-btn"
+              onClick={() => {
+                update('session', false);
+                update('expires', toLocalInput(presetExpiryMs(preset, Date.now())));
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         {!draft.session ? (
           <Field label="Expiry date" error={shownErrors.expires}>

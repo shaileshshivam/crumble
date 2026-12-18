@@ -531,4 +531,42 @@ test.describe('with site access', () => {
     await panel.getByRole('button', { name: 'Remove not name:prefs' }).click();
     await expect(search).toHaveValue('-name:session');
   });
+
+  test('edits a JWT payload and sets a preset expiry; the site receives it', async ({
+    openPanel,
+    context,
+    site,
+    siteUrl
+  }) => {
+    const panel = await openPanel();
+    await row(panel, 'session').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('button', { name: 'Edit JWT payload' }).click();
+    const editor = panel.getByRole('group', { name: 'JWT payload' });
+    const payload = editor.getByRole('textbox', { name: 'Payload' });
+    const claims = JSON.parse(await payload.inputValue()) as Record<string, unknown>;
+    await payload.fill(JSON.stringify({ ...claims, role: 'admin' }));
+    await editor.getByRole('button', { name: 'Apply to value' }).click();
+    await expect(
+      panel.getByText(/keeps the original signature, which no longer matches/)
+    ).toBeVisible();
+    await panel.getByRole('button', { name: 'In 1 hour' }).click();
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel.getByText('Saved “session”.')).toBeVisible();
+
+    const [cookie] = (await context.cookies(siteUrl)).filter((c) => c.name === 'session');
+    const hours = (cookie!.expires * 1000 - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(0.9);
+    expect(hours).toBeLessThan(1.05);
+    expect(cookie!.httpOnly).toBe(true);
+
+    const request = site.waitForRequest((r) => r.url().endsWith('/ping'));
+    await site.evaluate(() => fetch('/ping'));
+    const header = (await (await request).headerValue('cookie')) ?? '';
+    const token = /session=([^;]+)/.exec(header)![1]!;
+    const body = JSON.parse(
+      Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    expect(body).toMatchObject({ ...claims, role: 'admin' });
+  });
 });

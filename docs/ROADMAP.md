@@ -176,15 +176,24 @@ Shipped: one parser (src/state/query.ts) feeds the cookie and storage lists. Eve
 - README has a filter reference.
 - Tests: unit tests for every operator and error, panel chip, typo and suggestion tests, and an e2e run on the test site.
 
-### M12. Smarter editing 🟡
+### M12. Smarter editing ✅
 
 Editor gains: formatted JSON editing with validation; one-click URL and Base64 encode/decode; expiry presets (+1h, +1d, +30d, session); JWT payload editing, re-encoded and clearly labelled as unsigned or keeping the original (now invalid) signature, for testing.
+
+Shipped: in the cookie and storage editors:
+
+- **JSON:** values that look like JSON are checked as you type, with the line and column of the problem. Format and Minify work on valid JSON.
+- **Transform chips:** URL decode and encode, Base64 decode and encode. Each only appears when it would change the value, and Undo steps back through them.
+- **JWT payload:** **Edit JWT payload** opens the claims as formatted JSON. You choose to keep the original signature (stated as no longer matching) or go unsigned (`alg: none`, no signature). The value is then labelled "Edited JWT … For testing." Nothing is ever signed.
+- **Expiry presets:** In 1 hour, In 1 day and In 30 days; "When browser closes" covers session.
+- Helpers are in src/lib/value-transforms.ts, with unit tests.
+- The e2e test edits the HttpOnly JWT on the test site with a 1-hour preset, and checks that the page's next request carries the new claims.
 
 ---
 
 ## Phase C: polish and reach
 
-### M13. Settings ⬜
+### M13. Settings 🟡
 
 A settings sheet: theme, mask by default, density (comfortable/compact), group by site, sort, timeline size, reload prompt on/off. Everything that was a hidden toggle lives here too.
 

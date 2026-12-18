@@ -622,4 +622,74 @@ describe('panel', () => {
     expect(row('elsewhere')).toBeTruthy();
     expect(screen.queryByText('auth')).toBeNull();
   });
+
+  it('transforms values, checks JSON and undoes a transform', async () => {
+    await renderPanel();
+    fireEvent.click(row('theme'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const value = screen.getByLabelText<HTMLTextAreaElement>('Value');
+    const tools = screen.getByRole('group', { name: 'Transform value' });
+
+    fireEvent.change(value, { target: { value: '{"a": 1' } });
+    expect(screen.getByText(/^Not valid JSON/)).toBeTruthy();
+    expect(value.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(value, { target: { value: '{"a":1}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Format' }));
+    expect(value.value).toBe('{\n  "a": 1\n}');
+    fireEvent.click(within(tools).getByRole('button', { name: 'Base64 encode' }));
+    expect(value.value).toBe(btoa('{\n  "a": 1\n}'));
+    fireEvent.click(within(tools).getByRole('button', { name: 'Base64 decode' }));
+    expect(value.value).toBe('{\n  "a": 1\n}');
+    fireEvent.click(within(tools).getByRole('button', { name: 'URL encode' }));
+    expect(value.value).toContain('%7B');
+    fireEvent.click(within(tools).getByRole('button', { name: 'URL decode' }));
+    fireEvent.click(within(tools).getByRole('button', { name: 'Undo' }));
+    expect(value.value).toContain('%7B');
+  });
+
+  it('edits a JWT payload, labelled as unsigned or keeping the old signature', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(row('auth'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit JWT payload' }));
+    const editor = screen.getByRole('group', { name: 'JWT payload' });
+    const payload = within(editor).getByLabelText<HTMLTextAreaElement>('Payload');
+    expect(JSON.parse(payload.value)).toEqual({ sub: 'user-7', plan: 'pro' });
+
+    fireEvent.change(payload, { target: { value: '{"sub": "user-7", "plan"' } });
+    expect(within(editor).getByRole('button', { name: 'Apply to value' })).toHaveProperty(
+      'disabled',
+      true
+    );
+    fireEvent.change(payload, { target: { value: '{"sub":"user-7","plan":"enterprise"}' } });
+    fireEvent.click(within(editor).getByLabelText(/Unsigned/));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Apply to value' }));
+    expect(screen.getByText('Edited JWT: unsigned (alg: none). For testing.')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    const saved = fakeCookies.find('auth')[0]!.value;
+    const [header, body, signature] = saved.split('.');
+    const decode = (s: string) => JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/')));
+    expect(decode(header!)).toEqual({ alg: 'none', typ: 'JWT' });
+    expect(decode(body!)).toEqual({ sub: 'user-7', plan: 'enterprise' });
+    expect(signature).toBe('');
+  });
+
+  it('sets expiry from a preset', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(row('auth'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const before = Date.now();
+    fireEvent.click(screen.getByRole('button', { name: 'In 1 day' }));
+    expect(screen.getByLabelText('Expiry date')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    const expires = fakeCookies.find('auth')[0]!.expirationDate! * 1000;
+    expect(expires).toBeGreaterThan(before + 86_400_000 - 120_000);
+    expect(expires).toBeLessThan(before + 86_400_000 + 60_000);
+  });
 });
