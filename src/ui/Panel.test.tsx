@@ -223,6 +223,9 @@ describe('panel', () => {
     await renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'Mask values' }));
     expect(screen.queryByText('dark')).toBeNull();
+    // Values hide behind one fixed bar per row; the type isn't secret.
+    expect(screen.getAllByRole('img', { name: 'Value hidden' })).toHaveLength(2);
+    expect(within(row('auth')).getByText('JWT')).toBeTruthy();
     fireEvent.click(row('theme'));
     expect(screen.getByRole('button', { name: 'Reveal' })).toBeTruthy();
   });
@@ -320,5 +323,22 @@ describe('panel', () => {
     expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(screen.getByLabelText('JSON to import'), { target: { value: '{bad' } });
     expect(screen.getByText(/Not valid JSON/)).toBeTruthy();
+  });
+
+  it('names the warning on the row and explains the filter', async () => {
+    const { fakeCookies } = await renderPanel();
+    await act(async () => {
+      await fakeCookies.api.set({
+        url: 'http://app.example.com/',
+        name: 'session_id',
+        value: 'abc',
+        sameSite: 'unspecified'
+      });
+    });
+    const tag = await within(row('session_id')).findByText('Not Secure +2');
+    expect(tag.getAttribute('title')).toMatch(/plain HTTP/);
+    fireEvent.click(screen.getByRole('button', { name: /Warnings/ }));
+    expect(screen.getByText(/These cookies could be safer/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^theme/ })).toBeNull();
   });
 });

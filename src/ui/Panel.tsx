@@ -33,6 +33,7 @@ function CookieBody() {
   const visible = useAppState((s) => selectVisibleCookies(s).length);
   const total = useAppState((s) => s.cookies.length);
   const filtered = useAppState((s) => s.search !== '' || s.filter !== 'all');
+  const filter = useAppState((s) => s.filter);
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
   const access = useAppState((s) => s.access);
@@ -45,7 +46,18 @@ function CookieBody() {
         onRetry={() => void controller.refreshCookies()}
       />
     );
-  if (visible > 0) return <CookieList />;
+  if (visible > 0) {
+    return filter === 'issues' ? (
+      <>
+        <p className="p-filter-hint">
+          These cookies could be safer. Hover a warning for details, or open the cookie.
+        </p>
+        <CookieList />
+      </>
+    ) : (
+      <CookieList />
+    );
+  }
   if (filtered) {
     return (
       <EmptyState

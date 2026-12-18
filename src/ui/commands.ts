@@ -18,6 +18,13 @@ export interface Command {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Every action available right now, in display order. */
+const FILTER_COMMANDS = {
+  pinned: 'Show pinned cookies',
+  session: 'Show session cookies',
+  issues: 'Show cookies with warnings',
+  partitioned: 'Show partitioned cookies'
+} as const;
+
 export function buildCommands(state: AppState, controller: AppController): Command[] {
   const commands: Command[] = [];
   const isCookies = state.scope === 'cookies';
@@ -218,7 +225,7 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     (['pinned', 'session', 'issues', 'partitioned'] as const).forEach((filter) =>
       commands.push({
         id: `filter-${filter}`,
-        label: state.filter === filter ? 'Show all cookies' : `Show ${filter} cookies`,
+        label: state.filter === filter ? 'Show all cookies' : FILTER_COMMANDS[filter],
         section: 'View',
         run: () => controller.setFilter(state.filter === filter ? 'all' : filter)
       })

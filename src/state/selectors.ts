@@ -19,14 +19,19 @@ export const selectScopedCookies = createSelector(
       : cookies.filter((cookie) => isCookieInCurrentDomain(cookie, domain))
 );
 
-const issueCache = new WeakMap<Cookie, boolean>();
-export function hasPolicyIssue(cookie: Cookie): boolean {
+const issueCache = new WeakMap<Cookie, string[]>();
+/** Warning codes for a cookie (see app/policy-checks.js), cached per record. */
+export function policyIssues(cookie: Cookie): string[] {
   let cached = issueCache.get(cookie);
   if (cached === undefined) {
-    cached = evaluateCookiePolicies(cookie).length > 0;
+    cached = evaluateCookiePolicies(cookie).map((warning) => warning.code);
     issueCache.set(cookie, cached);
   }
   return cached;
+}
+
+export function hasPolicyIssue(cookie: Cookie): boolean {
+  return policyIssues(cookie).length > 0;
 }
 
 function matchesFilter(

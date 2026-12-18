@@ -43,6 +43,22 @@ export function maskValue(value: string): string {
   return '•'.repeat(Math.min(24, Math.max(8, value.length || 8)));
 }
 
+/** Two-word label for a warning, short enough for a list row tag. */
+export function shortIssue(code: string): string {
+  switch (code) {
+    case 'secure-missing':
+      return 'Not Secure';
+    case 'httponly-missing':
+      return 'No HttpOnly';
+    case 'samesite-none-insecure':
+      return 'None needs Secure';
+    case 'samesite-missing':
+      return 'No SameSite';
+    default:
+      return code;
+  }
+}
+
 export function hostOf(cookie: Pick<Cookie, 'domain'>): string {
   return cookie.domain.replace(/^\./, '');
 }
@@ -163,7 +179,7 @@ export function explainIssue(code: string): string {
     case 'samesite-none-insecure':
       return 'SameSite=None without Secure is rejected by browsers.';
     case 'samesite-missing':
-      return 'SameSite isn’t set, so browsers treat it as Lax.';
+      return 'SameSite isn’t set, so browsers fall back to Lax. Set it to say what you mean.';
     default:
       return code;
   }

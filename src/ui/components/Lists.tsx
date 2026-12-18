@@ -7,7 +7,7 @@ import {
 import { CopyButton } from '../../components/value/CopyButton';
 import { KindIcons } from '../../components/value/icons';
 import {
-  hasPolicyIssue,
+  policyIssues,
   selectVisibleCookies,
   selectVisibleStorage,
   storagePinKey
@@ -18,10 +18,11 @@ import {
   byteSize,
   cookieKind,
   expiresSoon,
+  explainIssue,
   formatBytes,
   hostOf,
-  maskValue,
   shortExpiry,
+  shortIssue,
   valueTag
 } from '../format';
 
@@ -61,12 +62,13 @@ interface RowProps {
   id: string;
   icon: ReactNode;
   name: string;
-  tags: Array<{ label: string; tone?: 'accent' | 'warn' }>;
+  tags: Array<{ label: string; tone?: 'warn'; title?: string }>;
   preview: string;
+  /** Hide the value (shoulder-surfing protection); type tags stay visible. */
+  masked: boolean;
   meta: ReactNode;
   metaTone?: 'warn';
   pinned: boolean;
-  issue: boolean;
   /** Time of the last live change; remounting the flash restarts its animation. */
   changedAt: number | undefined;
   copyText: string;
@@ -94,15 +96,24 @@ const Row = memo(function Row(props: RowProps) {
           <span className="p-row-title">
             <span className="p-row-name">{props.name}</span>
             {props.tags.map((tag) => (
-              <span key={tag.label} className={`p-tag${tag.tone ? ` is-${tag.tone}` : ''}`}>
+              <span
+                key={tag.label}
+                className={`p-tag${tag.tone ? ` is-${tag.tone}` : ''}`}
+                title={tag.title}
+              >
                 {tag.label}
               </span>
             ))}
           </span>
-          <span className="p-row-preview">{props.preview || '(empty)'}</span>
+          {props.masked ? (
+            <span className="p-row-preview">
+              <span className="p-redacted" role="img" aria-label="Value hidden" />
+            </span>
+          ) : (
+            <span className="p-row-preview">{props.preview || '(empty)'}</span>
+          )}
         </span>
         <span className={`p-row-meta${props.metaTone ? ` is-${props.metaTone}` : ''}`}>
-          {props.issue ? <span className="p-dot is-warn" title="Has a suggestion" /> : null}
           {props.meta}
         </span>
       </button>
@@ -139,10 +150,22 @@ export function CookieList() {
         const id = getCookieIdentityKey(cookie);
         const kind = cookieKind(cookie);
         const Icon = KindIcons[kind];
-        const tag = mask ? null : valueTag(cookie.value);
+        const tag = valueTag(cookie.value);
         const tags: RowProps['tags'] = [];
         if (tag) tags.push({ label: tag });
-        if (getCookiePartitionSite(cookie)) tags.push({ label: 'Partitioned', tone: 'accent' });
+        if (getCookiePartitionSite(cookie)) tags.push({ label: 'Partitioned' });
+        const issues = policyIssues(cookie);
+        const [firstIssue] = issues;
+        if (firstIssue) {
+          tags.push({
+            label:
+              issues.length > 1
+                ? `${shortIssue(firstIssue)} +${issues.length - 1}`
+                : shortIssue(firstIssue),
+            tone: 'warn',
+            title: issues.map(explainIssue).join('\n')
+          });
+        }
         return (
           <Row
             key={id}
@@ -150,13 +173,13 @@ export function CookieList() {
             icon={<Icon size={15} />}
             name={cookie.name}
             tags={tags}
-            preview={mask ? maskValue(cookie.value) : cookie.value}
+            preview={cookie.value}
+            masked={mask}
             meta={siteMode === 'all' ? hostOf(cookie) : shortExpiry(cookie, now)}
             {...(siteMode !== 'all' && expiresSoon(cookie, now)
               ? { metaTone: 'warn' as const }
               : {})}
             pinned={isCookiePinned(pins, cookie)}
-            issue={hasPolicyIssue(cookie)}
             changedAt={changedAt[id]}
             copyText={cookie.value}
             onOpen={() => controller.select(id)}
@@ -185,7 +208,7 @@ export function StorageList() {
       onKeyDown={onListKeyDown}
     >
       {entries.map((entry) => {
-        const tag = mask ? null : valueTag(entry.value);
+        const tag = valueTag(entry.value);
         return (
           <Row
             key={entry.key}
@@ -193,10 +216,10 @@ export function StorageList() {
             icon={<KindIcons.storage size={15} />}
             name={entry.key}
             tags={tag ? [{ label: tag }] : []}
-            preview={mask ? maskValue(entry.value) : entry.value}
+            preview={entry.value}
+            masked={mask}
             meta={formatBytes(byteSize(entry.value))}
             pinned={Boolean(pins[storagePinKey(area ?? '', origin, entry.key)])}
-            issue={false}
             changedAt={undefined}
             copyText={entry.value}
             onOpen={() => controller.select(entry.key)}

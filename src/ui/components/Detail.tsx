@@ -9,6 +9,7 @@ import { CopyButton } from '../../components/value/CopyButton';
 import {
   CheckIcon,
   BackIcon,
+  LockIcon,
   OkIcon,
   PinIcon,
   TrashIcon,
@@ -30,7 +31,6 @@ import {
   formatBytes,
   hostOf,
   longDate,
-  maskValue,
   relativeTime,
   storageCopyFormats,
   type CopyFormat
@@ -138,7 +138,8 @@ function ValueBlock({ name, value }: { name: string; value: string }) {
   if (mask && !reveal) {
     return (
       <div className="p-masked">
-        <span className="p-mono">{maskValue(value)}</span>
+        <LockIcon size={14} />
+        <span className="p-masked-text">Hidden while values are masked</span>
         <button type="button" className="p-link-btn" onClick={() => setReveal(true)}>
           Reveal
         </button>
@@ -238,7 +239,7 @@ export function CookieDetail() {
           {shown.secure ? <span className="p-tag">Secure</span> : null}
           {shown.httpOnly ? <span className="p-tag">HttpOnly</span> : null}
           <span className="p-tag">{shown.hostOnly ? 'Host-only' : 'Subdomains'}</span>
-          {partition ? <span className="p-tag is-accent">Partitioned</span> : null}
+          {partition ? <span className="p-tag">Partitioned</span> : null}
         </div>
       </div>
 
@@ -249,9 +250,7 @@ export function CookieDetail() {
         <div className="p-banner is-warn">
           <WarnIcon size={15} />
           <div>
-            <strong>
-              {issues.length === 1 ? 'One suggestion.' : `${issues.length} suggestions.`}
-            </strong>
+            <strong>{issues.length === 1 ? 'One warning.' : `${issues.length} warnings.`}</strong>
             <ul className="p-issues">
               {issues.map((issue) => (
                 <li key={issue.code}>{explainIssue(issue.code)}</li>

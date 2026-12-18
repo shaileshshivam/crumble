@@ -174,11 +174,18 @@ export function SiteBar() {
   );
 }
 
+const FILTER_HINTS: Partial<Record<CookieFilter, string>> = {
+  session: 'Deleted when the browser closes',
+  issues:
+    'Cookies that could be safer: not Secure, readable by scripts while looking like a session token, or no SameSite',
+  partitioned: 'Third-party cookies kept separate per top-level site (CHIPS)'
+};
+
 const FILTERS: Array<[CookieFilter, string]> = [
   ['all', 'All'],
   ['pinned', 'Pinned'],
   ['session', 'Session'],
-  ['issues', 'Issues'],
+  ['issues', 'Warnings'],
   ['partitioned', 'Partitioned']
 ];
 
@@ -203,6 +210,7 @@ export function FilterChips() {
             aria-pressed={filter === id}
             className={`p-chip${filter === id ? ' is-on' : ''}`}
             onClick={() => controller.setFilter(id)}
+            title={FILTER_HINTS[id]}
           >
             {id === 'issues' ? <span className="p-dot is-warn" aria-hidden="true" /> : null}
             {label}
