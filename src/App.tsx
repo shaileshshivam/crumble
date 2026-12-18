@@ -11,13 +11,6 @@ type Theme = 'light' | 'dark' | 'system';
 
 const THEME_STORAGE_KEY = 'cookie-snatcher-theme';
 
-function getSystemTheme(): 'light' | 'dark' {
-  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-  return 'light';
-}
-
 function getInitialTheme(): Theme {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);

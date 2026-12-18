@@ -33,7 +33,7 @@ export function AllModals() {
                         </div>
                         <div className="form-group">
                             <label htmlFor="cookie-form-value">Value</label>
-                            <textarea id="cookie-form-value" rows={3} required />
+                            <textarea id="cookie-form-value" rows={3} />
                         </div>
                         <div className="form-group two-col-grid">
                             <div>
@@ -60,10 +60,16 @@ export function AllModals() {
                                 <span>HttpOnly</span>
                                 <input type="checkbox" id="cookie-form-httpOnly" />
                             </label>
+                            <label title="Send only to this exact host, not its subdomains">
+                                <span>Host-only</span>
+                                <input type="checkbox" id="cookie-form-hostOnly" />
+                            </label>
                         </div>
+                        <div id="cookie-form-partition-note" className="modal-description" hidden />
                         <div className="form-group">
                             <label htmlFor="cookie-form-sameSite">SameSite</label>
                             <select id="cookie-form-sameSite" defaultValue="lax">
+                                <option value="unspecified">Unspecified (browser default: Lax)</option>
                                 <option value="no_restriction">None</option>
                                 <option value="lax">Lax</option>
                                 <option value="strict">Strict</option>
@@ -127,6 +133,13 @@ export function AllModals() {
                 <p id="import-modal-description" className="modal-description">
                     Paste JSON array of cookie objects below:
                 </p>
+                <div className="import-file-row">
+                    <button type="button" id="import-file-btn" className="btn secondary-btn">
+                        <i className="fas fa-folder-open" aria-hidden="true" /> Choose JSON file…
+                    </button>
+                    <input type="file" id="import-file-input" accept="application/json,.json" hidden />
+                    <span id="import-file-name" className="modal-description" />
+                </div>
                 <textarea
                     id="import-json-area"
                     rows={10}

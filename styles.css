@@ -1126,6 +1126,20 @@ body {
   font-weight: 500;
 }
 
+.import-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.import-file-row .modal-description {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── Modal Footer ───────────────────────────────────────────── */
 
 .modal-footer {

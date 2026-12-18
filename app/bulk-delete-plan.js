@@ -1,6 +1,6 @@
 // @ts-check
 
-import { getCookieStorageKey } from './cookie-data.js';
+import { isCookiePinned } from './cookie-data.js';
 
 export const BULK_DELETE_TYPE = {
   FILTERED: 'filtered',
@@ -86,5 +86,5 @@ export function isBulkDeleteConfirmationValid(value, expected) {
  * @param {Record<string, boolean>} pinnedCookies
  */
 function isPinnedCookie(cookie, pinnedCookies) {
-  return Boolean(pinnedCookies[getCookieStorageKey(cookie)]);
+  return isCookiePinned(pinnedCookies, cookie);
 }

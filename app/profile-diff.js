@@ -1,6 +1,6 @@
 // @ts-check
 
-import { getCookieStorageKey } from './cookie-data.js';
+import { getCookiePartitionSite, getCookieStorageKey } from './cookie-data.js';
 
 /**
  * @param {{
@@ -132,13 +132,16 @@ function diffStorageEntries(profileEntries, currentEntries) {
 }
 
 /**
- * @param {{ name: string; domain: string; path?: string; storeId?: string }} cookie
+ * @param {{ name: string; domain: string; path?: string; storeId?: string; partitionKey?: { topLevelSite?: string } | null }} cookie
  */
 function cookieIdentity(cookie) {
+  // Human-readable: this key is shown in the profile diff view.
   const baseKey = getCookieStorageKey(cookie);
   const path = cookie.path || '/';
   const storeId = cookie.storeId || '0';
-  return `${baseKey}:${path}:${storeId}`;
+  const partitionSite = getCookiePartitionSite(cookie);
+  const partitionSuffix = partitionSite ? ` [partitioned: ${partitionSite}]` : '';
+  return `${baseKey}:${path}:${storeId}${partitionSuffix}`;
 }
 
 /**

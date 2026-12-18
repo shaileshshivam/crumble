@@ -13,8 +13,8 @@ export const PALETTE_COMMANDS = [
   },
   {
     id: 'export-filtered',
-    title: 'Export Filtered Results',
-    keywords: ['export', 'filtered', 'copy']
+    title: 'Export Filtered Results to File',
+    keywords: ['export', 'filtered', 'download', 'file', 'json']
   },
   {
     id: 'bulk-delete-filtered',

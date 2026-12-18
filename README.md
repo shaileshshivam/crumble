@@ -11,7 +11,9 @@ A Chrome extension that puts complete browser storage management at your fingert
 ### Cookie Management
 - **View all cookies** for the current domain or across all domains
 - **Search & filter** cookies by name, value, domain, or path
-- **Edit** any cookie field: name, value, domain, path, expiration, flags (Secure, HttpOnly, SameSite)
+- **Edit** any cookie field: name, value, domain, path, expiration, flags (Secure, HttpOnly, Host-only, SameSite); renaming replaces the original
+- **Partitioned (CHIPS) cookies** are listed, labelled with their top-level site, and kept partitioned on edit, restore and import
+- **Accurate current-domain view** — follows browser rules for host-only vs. domain cookies
 - **Pin** favorite cookies so they always appear at the top
 - **Copy** name, value, or full JSON with one click
 - **JSON Viewer** — expand and browse complex JSON cookie values in a tree view
@@ -25,7 +27,7 @@ A Chrome extension that puts complete browser storage management at your fingert
 ### Bulk Operations
 - **Bulk Delete** — delete all filtered, session-only, or non-pinned cookies with a dry-run preview and typed confirmation
 - **Undo** — restore the last bulk delete via automatic snapshots
-- **Import/Export** — import cookies from JSON or export to file (all cookies, filtered, or current domain)
+- **Import/Export** — import cookies from a JSON file or pasted JSON; export to a file (all cookies, filtered, or current domain) or copy to clipboard
 
 ### Profile Snapshots
 - **Save** a named snapshot of your current cookies + storage entries

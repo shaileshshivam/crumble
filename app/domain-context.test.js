@@ -45,3 +45,28 @@ describe('domain-context', () => {
     expect(suggestDomainForCookie('.example.com')).toBe('.example.com');
   });
 });
+
+describe('isCookieInCurrentDomain (browser cookie rules)', () => {
+  it('matches a host-only cookie on its exact host only, not subdomains', () => {
+    const hostOnly = { domain: 'example.com', hostOnly: true, name: 'sid' };
+    expect(isCookieInCurrentDomain(hostOnly, 'example.com')).toBe(true);
+    expect(isCookieInCurrentDomain(hostOnly, 'app.example.com')).toBe(false);
+  });
+
+  it('infers host-only from a missing leading dot when the flag is absent', () => {
+    const cookie = { domain: 'example.com', name: 'sid' };
+    expect(isCookieInCurrentDomain(cookie, 'app.example.com')).toBe(false);
+  });
+
+  it('includes partitioned cookies whose top-level site is the current page', () => {
+    const embedded = {
+      domain: 'widget.test',
+      hostOnly: true,
+      name: 'chips',
+      partitionKey: { topLevelSite: 'https://example.com' }
+    };
+    expect(isCookieInCurrentDomain(embedded, 'example.com')).toBe(true);
+    expect(isCookieInCurrentDomain(embedded, 'app.example.com')).toBe(true);
+    expect(isCookieInCurrentDomain(embedded, 'other.com')).toBe(false);
+  });
+});

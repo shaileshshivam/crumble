@@ -1,4 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+// Type checking stays off for this legacy controller until it is migrated to
+// typed React components (see note below); the rule is disabled for this one line.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
 //
 // Legacy imperative UI controller for the Chrome side panel.
@@ -19,9 +21,16 @@ import {
     suggestDomainForCookie
 } from '../app/domain-context.js';
 import {
-    deriveCookieUrl,
+    buildCookieRemoveDetails,
+    buildCookieSetDetails,
     filterCookiesForActiveView,
-    getCookieStorageKey,
+    formatSameSite,
+    getCookiePartitionSite,
+    isCookiePinned,
+    isSameCookieIdentity,
+    resolveHostOnly,
+    togglePinnedCookie,
+    unpinCookie,
     groupCookiesByDomain as groupCookiesByDomainUtil,
     parseDateToUnixSeconds as parseDateToUnixSecondsUtil,
     sortCookiesByPinned
@@ -33,6 +42,7 @@ import {
     isBulkDeleteConfirmationValid
 } from '../app/bulk-delete-plan.js';
 import { createCookieImportPlan, mapCookiesForExport } from '../app/cookie-transfer.js';
+import { buildExportFilename, downloadJsonFile } from '../app/file-export.js';
 import {
     ensureStorageBridgeReady,
     getStorageEntries,
@@ -125,6 +135,7 @@ export const REQUIRED_ELEMENT_IDS = [
     'cookie-form-error',
     'cookie-form-expirationDate',
     'cookie-form-httpOnly',
+    'cookie-form-hostOnly',
     'cookie-form-name',
     'cookie-form-path',
     'cookie-form-sameSite',
@@ -252,6 +263,8 @@ export function initializeSidePanelApp() {
         const cookieForm = document.getElementById('cookie-form');
         const cookieFormError = document.getElementById('cookie-form-error');
         const cookieFormStoreId = document.getElementById('cookie-form-storeId');
+        const cookieFormHostOnly = document.getElementById('cookie-form-hostOnly');
+        const cookieFormPartitionNote = document.getElementById('cookie-form-partition-note');
         const cookieFormName = document.getElementById('cookie-form-name');
         const cookieFormValue = document.getElementById('cookie-form-value');
         const cookieFormDomain = document.getElementById('cookie-form-domain');
@@ -268,6 +281,10 @@ export function initializeSidePanelApp() {
         const importModalTitle = document.getElementById('import-modal-title');
         const importModalDescription = document.getElementById('import-modal-description');
         const importJsonArea = document.getElementById('import-json-area');
+        const importFileBtn = document.getElementById('import-file-btn');
+        const importFileInput = document.getElementById('import-file-input');
+        const importFileName = document.getElementById('import-file-name');
+        const exportClipboardBtn = document.getElementById('export-clipboard-btn');
         const importConfirmBtn = document.getElementById('import-confirm-btn');
         const importError = document.getElementById('import-error');
 
@@ -331,6 +348,9 @@ export function initializeSidePanelApp() {
         let storageLoadError = '';
         let storageOrigin = '';
         let pinnedCookies = {};
+        // Cookie being edited (null when adding). Used to keep its partition
+        // and to remove the original when the edit changes its identity.
+        let editingCookie = null;
         let pinnedStorageEntries = {};
         const cookiesPerPage = 10;
         let allDomainsCurrentPage = 1;
@@ -487,6 +507,14 @@ export function initializeSidePanelApp() {
         if (closeImportModalBtn) closeImportModalBtn.addEventListener('click', hideImportModal);
         if (cancelImportModalBtn) cancelImportModalBtn.addEventListener('click', hideImportModal);
         if (importConfirmBtn) importConfirmBtn.addEventListener('click', handleImport);
+        if (importFileBtn && importFileInput) {
+            importFileBtn.addEventListener('click', () => importFileInput.click());
+            importFileInput.addEventListener('change', handleImportFileSelected);
+        }
+        if (exportClipboardBtn) exportClipboardBtn.addEventListener('click', () => {
+            if (exportDropdown) exportDropdown.removeAttribute('open');
+            handleExport('filtered', 'clipboard');
+        });
 
         // Delegated listeners for Edit/Delete buttons on cookie items
         document.body.addEventListener('click', function (event) {
@@ -941,7 +969,7 @@ export function initializeSidePanelApp() {
             try {
                 storageItem.dataset.storageEntry = JSON.stringify(entry);
             } catch (error) {
-                console.error('Failed to stringify storage entry for data attribute:', entry, error);
+                console.error('Failed to stringify storage entry for data attribute:', error);
                 storageItem.dataset.storageEntry = '{}';
             }
 
@@ -1029,15 +1057,14 @@ export function initializeSidePanelApp() {
         function createCookieElement(cookie) {
             if (!cookie) return null; // Basic safety check
 
-            const cookieKey = getCookieStorageKey(cookie);
-            const isPinned = pinnedCookies[cookieKey] || false;
+            const isPinned = isCookiePinned(pinnedCookies, cookie);
 
             const cookieItem = document.createElement('div');
             cookieItem.className = `cookie-item ${isPinned ? 'pinned' : ''}`;
             try {
                 cookieItem.dataset.cookie = JSON.stringify(cookie);
             } catch (e) {
-                console.error("Failed to stringify cookie for data attribute:", cookie, e);
+                console.error(`Failed to stringify ${describeCookie(cookie)} for data attribute:`, e);
                 cookieItem.dataset.cookie = '{}'; // Fallback
             }
 
@@ -1058,14 +1085,12 @@ export function initializeSidePanelApp() {
                 }
             }
 
-            // Determine SameSite display value
-            let sameSiteDisplay = 'Lax'; // Default if undefined or null
-            if (cookie.sameSite === 'no_restriction') sameSiteDisplay = 'None';
-            else if (cookie.sameSite === 'strict') sameSiteDisplay = 'Strict';
-            else if (cookie.sameSite) sameSiteDisplay = cookie.sameSite.charAt(0).toUpperCase() + cookie.sameSite.slice(1); // Capitalize 'lax'
+            const sameSiteDisplay = formatSameSite(cookie.sameSite);
             const flags = [];
             if (cookie.secure) flags.push('Secure');
             if (cookie.httpOnly) flags.push('HttpOnly');
+            if (resolveHostOnly(cookie)) flags.push('Host-only');
+            const partitionSite = getCookiePartitionSite(cookie);
             const flagsDisplay = flags.length > 0 ? flags.join(' · ') : 'None';
             const domainDetail = activeTab === 'all'
                 ? `<span class="detail-pill detail-pill-wide"><strong>Domain</strong> ${escapeHtml(cookie.domain)}</span>`
@@ -1095,6 +1120,7 @@ export function initializeSidePanelApp() {
                 <span class="detail-pill"><strong>Expires</strong> ${expirationText}</span>
                 <span class="detail-pill"><strong>Flags</strong> ${escapeHtml(flagsDisplay)}</span>
                 <span class="detail-pill"><strong>SameSite</strong> ${escapeHtml(sameSiteDisplay)}</span>
+                ${partitionSite ? `<span class="detail-pill detail-pill-wide" title="Partitioned (CHIPS) cookie: only sent when embedded under this top-level site"><strong>Partitioned</strong> ${escapeHtml(partitionSite)}</span>` : ''}
                 <span class="policy-status ${hasPolicyWarnings ? 'warn' : 'ok'} detail-pill" title="${escapeHtml(policyDetails)}">
                     <strong>Policy</strong> ${escapeHtml(policySummary)}
                 </span>
@@ -1513,12 +1539,7 @@ export function initializeSidePanelApp() {
 
         function togglePinCookie(cookie) {
             if (!cookie || !cookie.domain || !cookie.name) return;
-            const key = getCookieStorageKey(cookie);
-            if (pinnedCookies[key]) {
-                delete pinnedCookies[key];
-            } else {
-                pinnedCookies[key] = true;
-            }
+            pinnedCookies = togglePinnedCookie(pinnedCookies, cookie);
             savePinnedCookies();
             filterAndRender();
         }
@@ -1607,8 +1628,12 @@ export function initializeSidePanelApp() {
         }
 
         // --- Feature 2 Helper Functions ---
-        function deriveUrl(cookie) {
-            return deriveCookieUrl(cookie);
+        // Identifies a cookie in logs without its value, so masked or
+        // sensitive values never reach the console.
+        function describeCookie(cookie) {
+            if (!cookie) return 'cookie';
+            const host = cookie.domain || (cookie.url ? cookie.url : '?');
+            return `cookie "${cookie.name || '?'}" (${host}${cookie.path || ''})`;
         }
 
         function getCurrentTabOrigin() {
@@ -1712,9 +1737,11 @@ export function initializeSidePanelApp() {
             if (!selectedProfile) return;
 
             const payload = createProfileExportPayload(selectedProfile);
-            copyToClipboard(
-                JSON.stringify(payload, null, 2),
-                `Profile "${selectedProfile.name}" copied to clipboard as JSON.`
+            void deliverExport(
+                'file',
+                payload,
+                buildExportFilename('profile', selectedProfile.name),
+                `Profile "${selectedProfile.name}"`
             );
         }
 
@@ -2027,6 +2054,17 @@ export function initializeSidePanelApp() {
             cookieEditModal.style.display = 'none';
             cookieForm.reset();
             cookieFormStoreId.value = '';
+            editingCookie = null;
+            setPartitionNote(null);
+        }
+
+        function setPartitionNote(cookie) {
+            if (!cookieFormPartitionNote) return;
+            const site = cookie ? getCookiePartitionSite(cookie) : '';
+            cookieFormPartitionNote.hidden = !site;
+            cookieFormPartitionNote.textContent = site
+                ? `Partitioned cookie (top-level site: ${site}). The partition is kept when saving.`
+                : '';
         }
 
         function showEditCookieModal(cookie) {
@@ -2034,6 +2072,9 @@ export function initializeSidePanelApp() {
 
             cookieModalTitle.textContent = 'Edit Cookie';
             cookieFormStoreId.value = cookie.storeId || '';
+            editingCookie = cookie;
+            setPartitionNote(cookie);
+            if (cookieFormHostOnly) cookieFormHostOnly.checked = resolveHostOnly(cookie);
 
             cookieFormName.value = cookie.name;
             cookieFormValue.value = cookie.value;
@@ -2041,7 +2082,7 @@ export function initializeSidePanelApp() {
             cookieFormPath.value = cookie.path || '/';
             cookieFormSecure.checked = cookie.secure || false;
             cookieFormHttpOnly.checked = cookie.httpOnly || false;
-            cookieFormSameSite.value = cookie.sameSite || 'lax';
+            cookieFormSameSite.value = cookie.sameSite || 'unspecified';
 
             if (cookie.expirationDate) {
                 try {
@@ -2068,6 +2109,8 @@ export function initializeSidePanelApp() {
             cookieModalTitle.textContent = 'Add New Cookie';
             cookieForm.reset();
             cookieFormStoreId.value = '';
+            editingCookie = null;
+            setPartitionNote(null);
             if (canEditCurrentDomain(currentDomain)) {
                 cookieFormDomain.value = suggestDomainForCookie(currentDomain); // Suggest leading dot
                 cookieFormPath.value = '/';
@@ -2077,6 +2120,7 @@ export function initializeSidePanelApp() {
             }
             cookieFormSameSite.value = 'lax';
             cookieFormSecure.checked = currentTabUrl.startsWith('https');
+            if (cookieFormHostOnly) cookieFormHostOnly.checked = false;
             showCookieModal();
         }
 
@@ -2086,29 +2130,26 @@ export function initializeSidePanelApp() {
 
             cookieFormError.textContent = '';
 
-            const cookieDetails = {
-                name: cookieFormName.value.trim(),
-                value: cookieFormValue.value,
-                domain: cookieFormDomain.value.trim() || undefined,
-                path: cookieFormPath.value.trim() || '/',
-                secure: cookieFormSecure.checked,
-                httpOnly: cookieFormHttpOnly.checked,
-                sameSite: cookieFormSameSite.value,
-                storeId: cookieFormStoreId.value || undefined
-            };
+            const hostOnly = Boolean(cookieFormHostOnly && cookieFormHostOnly.checked);
+            let domain = cookieFormDomain.value.trim();
+            const name = cookieFormName.value.trim();
 
-            if (!cookieDetails.name) {
+            if (!name) {
                 cookieFormError.textContent = 'Cookie name is required.';
                 return;
             }
-            if (!cookieDetails.domain) {
+            if (!domain) {
                 if (canEditCurrentDomain(currentDomain)) {
-                    cookieDetails.domain = suggestDomainForCookie(currentDomain);
-                    cookieFormDomain.value = cookieDetails.domain;
+                    domain = hostOnly ? currentDomain : suggestDomainForCookie(currentDomain);
+                    cookieFormDomain.value = domain;
                 } else {
                     cookieFormError.textContent = 'Cookie domain is required.';
                     return;
                 }
+            }
+            // Host-only cookies are identified by the bare host.
+            if (hostOnly) {
+                domain = domain.replace(/^\./, '');
             }
 
             const expirationTimestamp = parseDateToUnixSeconds(cookieFormExpirationDate.value);
@@ -2116,42 +2157,62 @@ export function initializeSidePanelApp() {
                 cookieFormError.textContent = 'Invalid expiration date format.';
                 return;
             }
-            if (expirationTimestamp !== null) {
-                // Add check: Expiration date must be in the future
-                if (expirationTimestamp * 1000 <= Date.now()) {
-                    cookieFormError.textContent = 'Expiration date must be in the future.';
-                    return;
-                }
-                cookieDetails.expirationDate = expirationTimestamp;
+            if (expirationTimestamp !== null && expirationTimestamp * 1000 <= Date.now()) {
+                cookieFormError.textContent = 'Expiration date must be in the future.';
+                return;
             }
 
+            const cookieRecord = {
+                name,
+                value: cookieFormValue.value,
+                domain,
+                path: cookieFormPath.value.trim() || '/',
+                secure: cookieFormSecure.checked,
+                httpOnly: cookieFormHttpOnly.checked,
+                sameSite: cookieFormSameSite.value,
+                storeId: cookieFormStoreId.value || undefined,
+                expirationDate: expirationTimestamp === null ? undefined : expirationTimestamp,
+                hostOnly,
+                partitionKey: editingCookie ? editingCookie.partitionKey : undefined
+            };
+
+            let cookieDetails;
             try {
-                cookieDetails.url = deriveUrl({
-                    domain: cookieDetails.domain,
-                    path: cookieDetails.path,
-                    secure: cookieDetails.secure
-                });
+                cookieDetails = buildCookieSetDetails(cookieRecord);
             } catch (e) {
                 cookieFormError.textContent = `Error deriving URL: ${e.message}`;
                 return;
             }
 
-            console.log("Setting cookie with details:", cookieDetails);
+            const originalCookie = editingCookie;
 
             try {
                 const setCookie = await chrome.cookies.set(cookieDetails);
-                if (setCookie === null) {
-                    console.error("chrome.cookies.set returned null. Details:", cookieDetails);
+                if (!setCookie) {
                     const error = chrome.runtime.lastError;
                     cookieFormError.textContent = `Failed to set cookie. ${error ? error.message : 'Check domain/path/flags validity.'}`;
-                } else {
-                    console.log("Cookie set successfully:", setCookie);
-                    hideCookieModal();
-                    showCopiedMessage(`Cookie "${setCookie.name}" saved successfully!`);
-                    await fetchCookies();
+                    return;
                 }
+
+                // Changing name, domain, path or host-only creates a different
+                // cookie: remove the original so the edit doesn't duplicate it.
+                if (originalCookie && !isSameCookieIdentity(originalCookie, setCookie)) {
+                    try {
+                        await chrome.cookies.remove(buildCookieRemoveDetails(originalCookie));
+                    } catch (removeError) {
+                        console.warn('Saved the edited cookie but could not remove the original:', removeError);
+                        showCopiedMessage(`Saved "${setCookie.name}", but the original cookie could not be removed.`);
+                    }
+                    if (isCookiePinned(pinnedCookies, originalCookie)) {
+                        pinnedCookies = togglePinnedCookie(unpinCookie(pinnedCookies, originalCookie), setCookie);
+                        savePinnedCookies();
+                    }
+                }
+
+                hideCookieModal();
+                showCopiedMessage(`Cookie "${setCookie.name}" saved successfully!`);
+                await fetchCookies();
             } catch (error) {
-                console.error("Error setting cookie:", error, cookieDetails);
                 const lastError = chrome.runtime.lastError;
                 cookieFormError.textContent = `Error: ${error.message || (lastError ? lastError.message : 'Unknown error')}`;
             }
@@ -2160,7 +2221,7 @@ export function initializeSidePanelApp() {
         // --- Feature 2 Cookie CRUD Functions ---
         async function handleDeleteCookie(cookie) {
             if (!cookie || !cookie.name || !cookie.domain) {
-                console.error("Invalid cookie object passed to handleDeleteCookie", cookie);
+                console.error('Invalid cookie object passed to handleDeleteCookie.');
                 return;
             }
 
@@ -2168,29 +2229,21 @@ export function initializeSidePanelApp() {
             if (!confirmation) return;
 
             try {
-                const url = deriveUrl(cookie);
-                console.log(`Removing cookie: Name=${cookie.name}, URL=${url}, StoreID=${cookie.storeId}`);
-                const removedDetails = await chrome.cookies.remove({
-                    url: url,
-                    name: cookie.name,
-                    storeId: cookie.storeId
-                });
+                const removedDetails = await chrome.cookies.remove(buildCookieRemoveDetails(cookie));
 
-                if (removedDetails === null) {
-                    console.error("chrome.cookies.remove returned null.", cookie, chrome.runtime.lastError);
+                if (!removedDetails) {
+                    console.error(`chrome.cookies.remove returned null for ${describeCookie(cookie)}.`, chrome.runtime.lastError);
                     showCopiedMessage(`Failed to remove cookie. ${chrome.runtime.lastError ? chrome.runtime.lastError.message : 'Maybe it was already deleted?'}`);
                 } else {
-                    console.log("Cookie removed successfully:", removedDetails);
                     showCopiedMessage(`Cookie "${removedDetails.name}" deleted.`);
-                    const key = getCookieStorageKey(cookie);
-                    if (pinnedCookies[key]) {
-                        delete pinnedCookies[key];
+                    if (isCookiePinned(pinnedCookies, cookie)) {
+                        pinnedCookies = unpinCookie(pinnedCookies, cookie);
                         savePinnedCookies();
                     }
                     await fetchCookies();
                 }
             } catch (error) {
-                console.error("Error removing cookie:", error, cookie, chrome.runtime.lastError);
+                console.error(`Error removing ${describeCookie(cookie)}:`, error);
                 showCopiedMessage(`Error deleting cookie: ${error.message || (chrome.runtime.lastError ? chrome.runtime.lastError.message : 'Unknown error')}`);
             }
         }
@@ -2371,25 +2424,20 @@ export function initializeSidePanelApp() {
             let pinnedChanged = false;
 
             const promises = cookiesToDelete.map(cookie =>
-                chrome.cookies.remove({
-                    url: deriveUrl(cookie),
-                    name: cookie.name,
-                    storeId: cookie.storeId
-                }).then(details => {
-                    if (details !== null) {
+                Promise.resolve().then(() => chrome.cookies.remove(buildCookieRemoveDetails(cookie))).then(details => {
+                    if (details) {
                         successCount++;
-                        const key = getCookieStorageKey(cookie);
-                        if (pinnedCookies[key]) {
-                            delete pinnedCookies[key];
+                        if (isCookiePinned(pinnedCookies, cookie)) {
+                            pinnedCookies = unpinCookie(pinnedCookies, cookie);
                             pinnedChanged = true;
                         }
                     } else {
                         failCount++;
-                        console.warn("Failed to remove cookie (returned null):", cookie, chrome.runtime.lastError);
+                        console.warn(`Failed to remove ${describeCookie(cookie)} (returned null).`, chrome.runtime.lastError);
                     }
                 }).catch(error => {
                     failCount++;
-                    console.error("Error removing cookie during bulk delete:", error, cookie, chrome.runtime.lastError);
+                    console.error(`Error removing ${describeCookie(cookie)} during bulk delete:`, error);
                 })
             );
 
@@ -2444,16 +2492,16 @@ export function initializeSidePanelApp() {
             const promises = restorePlan.operations.map((cookieDetails) =>
                 chrome.cookies.set(cookieDetails)
                     .then((setCookie) => {
-                        if (setCookie === null) {
+                        if (!setCookie) {
                             failCount += 1;
-                            console.warn('Failed to restore cookie (set returned null):', cookieDetails, chrome.runtime.lastError);
+                            console.warn(`Failed to restore ${describeCookie(cookieDetails)} (set returned null).`, chrome.runtime.lastError);
                         } else {
                             successCount += 1;
                         }
                     })
                     .catch((error) => {
                         failCount += 1;
-                        console.error('Error restoring cookie from snapshot:', error, cookieDetails, chrome.runtime.lastError);
+                        console.error(`Error restoring ${describeCookie(cookieDetails)} from snapshot:`, error);
                     })
             );
 
@@ -2470,16 +2518,33 @@ export function initializeSidePanelApp() {
         }
 
         // --- Feature 2 Import/Export Functions ---
-        function handleExport(type) {
+        function handleExport(type, target = 'file') {
             if (isCookieScope()) {
-                handleCookieExport(type);
+                handleCookieExport(type, target);
                 return;
             }
 
-            handleStorageExport(type);
+            handleStorageExport(type, target);
         }
 
-        function handleCookieExport(type) {
+        async function deliverExport(target, payload, filename, successLabel) {
+            if (target === 'clipboard') {
+                copyToClipboard(JSON.stringify(payload, null, 2), `${successLabel} copied to clipboard as JSON.`);
+                return;
+            }
+            try {
+                await downloadJsonFile(filename, payload);
+                showCopiedMessage(`${successLabel} exported to ${filename}.`);
+            } catch (error) {
+                // Cancelling the Save As dialog also lands here.
+                const message = error && error.message ? error.message : '';
+                if (/cancel/i.test(message)) return;
+                console.error('Export failed:', error);
+                showCopiedMessage(`Export failed${message ? `: ${message}` : '.'}`);
+            }
+        }
+
+        function handleCookieExport(type, target = 'file') {
             let cookiesToExport = [];
 
             switch (type) {
@@ -2503,12 +2568,17 @@ export function initializeSidePanelApp() {
             }
 
             const exportData = mapCookiesForExport(cookiesToExport);
-
-            const jsonString = JSON.stringify(exportData, null, 2);
-            copyToClipboard(jsonString, `${cookiesToExport.length} cookies copied to clipboard as JSON.`);
+            const label = type === 'all' ? 'all-domains' : currentDomain;
+            const count = cookiesToExport.length;
+            void deliverExport(
+                target,
+                exportData,
+                buildExportFilename(type === 'filtered' ? 'cookies-filtered' : 'cookies', label),
+                `${count} cookie${count !== 1 ? 's' : ''}`
+            );
         }
 
-        function handleStorageExport(type) {
+        function handleStorageExport(type, target = 'file') {
             let entriesToExport = [];
 
             switch (type) {
@@ -2533,9 +2603,31 @@ export function initializeSidePanelApp() {
                 origin: storageOrigin || getCurrentTabOrigin()
             });
 
-            const jsonString = JSON.stringify(payload, null, 2);
             const keyLabel = entriesToExport.length === 1 ? 'key' : 'keys';
-            copyToClipboard(jsonString, `${entriesToExport.length} storage ${keyLabel} copied to clipboard as JSON.`);
+            void deliverExport(
+                target,
+                payload,
+                buildExportFilename(storageArea, currentDomain),
+                `${entriesToExport.length} storage ${keyLabel}`
+            );
+        }
+
+        async function handleImportFileSelected() {
+            if (!importFileInput || !importJsonArea) return;
+            const file = importFileInput.files && importFileInput.files[0];
+            importFileInput.value = '';
+            if (!file) return;
+            if (file.size > 10 * 1024 * 1024) {
+                if (importError) importError.textContent = 'File is larger than 10 MB.';
+                return;
+            }
+            try {
+                importJsonArea.value = await file.text();
+                if (importFileName) importFileName.textContent = file.name;
+                if (importError) importError.textContent = '';
+            } catch (error) {
+                if (importError) importError.textContent = `Could not read file: ${error.message || error}`;
+            }
         }
 
         function getImportModalConfig(mode = 'scope') {
@@ -2579,6 +2671,7 @@ export function initializeSidePanelApp() {
             importConfirmBtn.textContent = config.confirmLabel;
             importJsonArea.placeholder = config.placeholder;
             importJsonArea.value = '';
+            if (importFileName) importFileName.textContent = '';
             importError.textContent = '';
             importModal.style.display = 'block';
         }
@@ -2648,31 +2741,28 @@ export function initializeSidePanelApp() {
             let failCount = importPlan.invalidCount;
 
             const promises = importPlan.validEntries.map(cookieDetails => {
-                let detailsWithUrl;
+                let setDetails;
 
                 try {
-                    detailsWithUrl = {
-                        ...cookieDetails,
-                        url: deriveUrl(cookieDetails)
-                    };
+                    setDetails = buildCookieSetDetails(cookieDetails);
                 } catch (error) {
-                    console.warn("Skipping cookie due to URL derivation error:", error.message, cookieDetails);
+                    console.warn(`Skipping ${describeCookie(cookieDetails)}: ${error.message}`);
                     failCount++;
                     return Promise.resolve();
                 }
 
-                return chrome.cookies.set(detailsWithUrl)
+                return chrome.cookies.set(setDetails)
                     .then(setCookie => {
-                        if (setCookie === null) {
+                        if (!setCookie) {
                             failCount++;
-                            console.warn("Failed to import cookie (set returned null):", cookieDetails, chrome.runtime.lastError);
+                            console.warn(`Failed to import ${describeCookie(cookieDetails)} (set returned null).`, chrome.runtime.lastError);
                         } else {
                             successCount++;
                         }
                     })
                     .catch(error => {
                         failCount++;
-                        console.error("Error importing cookie:", error, cookieDetails, chrome.runtime.lastError);
+                        console.error(`Error importing ${describeCookie(cookieDetails)}:`, error);
                     });
             });
 
@@ -2745,7 +2835,7 @@ export function initializeSidePanelApp() {
                     })
                     .catch((error) => {
                         failCount += 1;
-                        console.error('Error importing storage entry:', error, entry);
+                        console.error('Error importing storage entry:', error);
                     })
             );
 

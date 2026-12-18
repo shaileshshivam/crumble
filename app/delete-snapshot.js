@@ -1,6 +1,6 @@
 // @ts-check
 
-import { deriveCookieUrl, getCookieStorageKey } from './cookie-data.js';
+import { buildCookieSetDetails, getCookieIdentityKey } from './cookie-data.js';
 import { mapCookiesForExport } from './cookie-transfer.js';
 
 export const DELETE_SNAPSHOT_STORAGE_KEY = 'cookieSnatcher.lastDeleteSnapshot';
@@ -41,6 +41,8 @@ export function createDeleteSnapshot(cookies, reason, createdAt = new Date().toI
  *     sameSite?: string | null;
  *     expirationDate?: number;
  *     storeId?: string;
+ *     hostOnly?: boolean;
+ *     partitionKey?: { topLevelSite?: string; hasCrossSiteAncestor?: boolean };
  *   }>;
  * }}
  */
@@ -112,18 +114,7 @@ export function clearDeleteSnapshot(storage, storageKey = DELETE_SNAPSHOT_STORAG
  * @param {number} [nowMs]
  */
 export function buildRestoreCookieSetOperations(snapshot, nowMs = Date.now()) {
-  /** @type {Array<{
-   *   name: string;
-   *   value: string;
-   *   domain: string;
-   *   path: string;
-   *   secure: boolean;
-   *   httpOnly: boolean;
-   *   sameSite: string;
-   *   storeId?: string;
-   *   expirationDate?: number;
-   *   url: string;
-   * }>} */
+  /** @type {chrome.cookies.SetDetails[]} */
   const operations = [];
   let skippedCount = 0;
 
@@ -142,25 +133,8 @@ export function buildRestoreCookieSetOperations(snapshot, nowMs = Date.now()) {
       return;
     }
 
-    const operation = {
-      name: cookie.name,
-      value: cookie.value,
-      domain: cookie.domain,
-      path: typeof cookie.path === 'string' && cookie.path ? cookie.path : '/',
-      secure: Boolean(cookie.secure),
-      httpOnly: Boolean(cookie.httpOnly),
-      sameSite: typeof cookie.sameSite === 'string' && cookie.sameSite ? cookie.sameSite : 'lax',
-      storeId: typeof cookie.storeId === 'string' ? cookie.storeId : undefined,
-      expirationDate:
-        typeof cookie.expirationDate === 'number' && cookie.expirationDate * 1000 > nowMs
-          ? cookie.expirationDate
-          : undefined,
-      url: ''
-    };
-
     try {
-      operation.url = deriveCookieUrl(operation);
-      operations.push(operation);
+      operations.push(buildCookieSetDetails(cookie, { nowMs }));
     } catch {
       skippedCount += 1;
     }
@@ -180,10 +154,10 @@ export function applySnapshotDeletion(currentCookies, snapshot) {
   const deletedKeys = new Set(
     snapshot.cookies
       .filter((cookie) => cookie && typeof cookie.name === 'string' && typeof cookie.domain === 'string')
-      .map((cookie) => getCookieStorageKey(/** @type {{ name: string; domain: string }} */ (cookie)))
+      .map((cookie) => getCookieIdentityKey(/** @type {{ name: string; domain: string }} */ (cookie)))
   );
 
-  return currentCookies.filter((cookie) => !deletedKeys.has(getCookieStorageKey(cookie)));
+  return currentCookies.filter((cookie) => !deletedKeys.has(getCookieIdentityKey(cookie)));
 }
 
 /**
@@ -192,13 +166,13 @@ export function applySnapshotDeletion(currentCookies, snapshot) {
  */
 export function rollbackSnapshotDeletion(currentCookies, snapshot) {
   const merged = [...currentCookies];
-  const existingKeys = new Set(currentCookies.map((cookie) => getCookieStorageKey(cookie)));
+  const existingKeys = new Set(currentCookies.map((cookie) => getCookieIdentityKey(cookie)));
 
   snapshot.cookies.forEach((cookie) => {
     if (!cookie || typeof cookie !== 'object') return;
     if (typeof cookie.name !== 'string' || typeof cookie.domain !== 'string') return;
 
-    const key = getCookieStorageKey(/** @type {{ name: string; domain: string }} */ (cookie));
+    const key = getCookieIdentityKey(/** @type {{ name: string; domain: string }} */ (cookie));
     if (existingKeys.has(key)) return;
 
     merged.push(

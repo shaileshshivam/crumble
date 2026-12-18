@@ -1,5 +1,7 @@
 // @ts-check
 
+import { normalizePartitionKey, resolveHostOnly } from './cookie-data.js';
+
 /**
  * @typedef {{
  *   name: string;
@@ -11,6 +13,8 @@
  *   sameSite: string;
  *   storeId?: string;
  *   expirationDate?: number;
+ *   hostOnly: boolean;
+ *   partitionKey?: { topLevelSite?: string; hasCrossSiteAncestor?: boolean };
  * }} CookieImportDetails
  */
 
@@ -26,6 +30,8 @@
  *   sameSite: string | null | undefined;
  *   expirationDate: number | undefined;
  *   storeId: string | undefined;
+ *   hostOnly: boolean;
+ *   partitionKey?: { topLevelSite?: string; hasCrossSiteAncestor?: boolean };
  * }[]}
  */
 export function mapCookiesForExport(cookies) {
@@ -38,7 +44,11 @@ export function mapCookiesForExport(cookies) {
     httpOnly: cookie.httpOnly,
     sameSite: cookie.sameSite,
     expirationDate: cookie.expirationDate,
-    storeId: cookie.storeId
+    storeId: cookie.storeId,
+    hostOnly: resolveHostOnly(cookie),
+    ...(normalizePartitionKey(cookie.partitionKey)
+      ? { partitionKey: normalizePartitionKey(cookie.partitionKey) }
+      : {})
   }));
 }
 
@@ -72,6 +82,8 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
      *  sameSite?: unknown;
      *  storeId?: unknown;
      *  expirationDate?: unknown;
+     *  hostOnly?: unknown;
+     *  partitionKey?: unknown;
      * }} */ (cookie);
 
     if (
@@ -95,7 +107,11 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
       httpOnly: Boolean(candidate.httpOnly),
       sameSite: typeof candidate.sameSite === 'string' && candidate.sameSite ? candidate.sameSite : 'lax',
       storeId: typeof candidate.storeId === 'string' ? candidate.storeId : undefined,
-      expirationDate: hasFutureExpiration ? candidate.expirationDate : undefined
+      expirationDate: hasFutureExpiration ? candidate.expirationDate : undefined,
+      hostOnly: resolveHostOnly(candidate),
+      ...(normalizePartitionKey(candidate.partitionKey)
+        ? { partitionKey: normalizePartitionKey(candidate.partitionKey) }
+        : {})
     });
   });
 

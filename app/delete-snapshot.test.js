@@ -93,6 +93,28 @@ describe('delete-snapshot', () => {
     expect(restore.skippedCount).toBe(1);
   });
 
+  it('restores host-only and partitioned cookies without changing their identity', () => {
+    const snapshot = createDeleteSnapshot(
+      [
+        /** @type {chrome.cookies.Cookie} */ ({
+          ...makeCookie('host', 'app.example.com', 2000000000),
+          hostOnly: true
+        }),
+        /** @type {chrome.cookies.Cookie} */ ({
+          ...makeCookie('chips', 'widget.test', 2000000000),
+          hostOnly: true,
+          secure: true,
+          partitionKey: { topLevelSite: 'https://site.test' }
+        })
+      ],
+      'filtered'
+    );
+
+    const { operations } = buildRestoreCookieSetOperations(snapshot, 1700000000000);
+    expect('domain' in operations[0]).toBe(false);
+    expect(operations[1].partitionKey).toEqual({ topLevelSite: 'https://site.test' });
+  });
+
   it('applies and rolls back snapshot deletion in-memory', () => {
     const currentCookies = [
       makeCookie('a', '.example.com'),

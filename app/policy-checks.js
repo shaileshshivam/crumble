@@ -31,10 +31,12 @@ export function evaluateCookiePolicies(cookie) {
     });
   }
 
-  if (!cookie.sameSite) {
+  // Chrome reports a cookie set without a SameSite attribute as
+  // 'unspecified' (treated as Lax by default), not as an empty value.
+  if (!cookie.sameSite || cookie.sameSite === 'unspecified') {
     warnings.push({
       code: 'samesite-missing',
-      message: 'SameSite should be explicitly set.'
+      message: 'SameSite should be explicitly set (unspecified defaults to Lax).'
     });
   }
 

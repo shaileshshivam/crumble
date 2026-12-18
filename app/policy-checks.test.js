@@ -48,6 +48,11 @@ describe('policy-checks', () => {
     expect(warnings.map((warning) => warning.code)).toContain('samesite-missing');
   });
 
+  it("flags Chrome's 'unspecified' SameSite value as missing", () => {
+    const warnings = evaluateCookiePolicies(makeCookie({ sameSite: 'unspecified' }));
+    expect(warnings.map((warning) => warning.code)).toContain('samesite-missing');
+  });
+
   it('counts warnings across cookie list', () => {
     const warningCount = countPolicyWarnings([
       makeCookie(),

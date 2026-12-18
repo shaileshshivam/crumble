@@ -37,7 +37,7 @@ export function Header({ themeIcon, themeLabel, onCycleTheme }: HeaderProps) {
 
             <div className="search-container">
                 <i className="fas fa-search search-icon" aria-hidden="true" />
-                <input type="text" id="search-input" placeholder="Search cookies..." />
+                <input type="text" id="search-input" placeholder="Search name, value, domain, path…" />
                 <button
                     id="open-command-palette-btn"
                     className="search-shortcut-badge"
@@ -58,13 +58,16 @@ export function Header({ themeIcon, themeLabel, onCycleTheme }: HeaderProps) {
                     </button>
                     <Dropdown id="export-dropdown" icon="fa-file-export" label="Export">
                         <button id="export-all-btn" type="button">
-                            <i className="fas fa-globe" aria-hidden="true" /> All Cookies
+                            <i className="fas fa-globe" aria-hidden="true" /> All Cookies (file)
                         </button>
                         <button id="export-filtered-btn" type="button">
-                            <i className="fas fa-filter" aria-hidden="true" /> Filtered Cookies
+                            <i className="fas fa-filter" aria-hidden="true" /> Filtered (file)
                         </button>
                         <button id="export-domain-btn" type="button">
-                            <i className="fas fa-at" aria-hidden="true" /> Current Domain
+                            <i className="fas fa-at" aria-hidden="true" /> Current Domain (file)
+                        </button>
+                        <button id="export-clipboard-btn" type="button">
+                            <i className="fas fa-clipboard" aria-hidden="true" /> Copy Filtered as JSON
                         </button>
                     </Dropdown>
                 </div>
