@@ -42,6 +42,12 @@ import {
 import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
 import { selectScopedCookies, siteOfCookie, storagePinKey } from './selectors';
+import {
+  toCookiesTxt,
+  toPlaywrightState,
+  toPuppeteerCookies,
+  type ExportFormat
+} from '../lib/cookie-formats';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
   STORAGE_AREAS,
@@ -474,7 +480,14 @@ export function createAppController(store: Store<AppState>, services: Services) 
     return deleted.length;
   }
 
-  async function importCookies(payload: unknown): Promise<ImportResult> {
+  /**
+   * Imports cookies (any validated cookie JSON) and, for Playwright states,
+   * the localStorage of the open page's origin. One undo covers both.
+   */
+  async function importCookies(
+    payload: unknown,
+    origins: Array<{ origin: string; entries: StorageEntry[] }> = []
+  ): Promise<ImportResult> {
     const plan = createCookieImportPlan(payload, now());
     const created: CookieRecord[] = [];
     const overwritten: Cookie[] = [];
@@ -490,18 +503,58 @@ export function createAppController(store: Store<AppState>, services: Services) 
         failed += 1;
       }
     }
+    // localStorage can only be written to the page that's open.
+    let storageUndo: StorageUndo | undefined;
+    let storageWritten = 0;
+    let otherOrigins = 0;
+    const withEntries = origins.filter((origin) => origin.entries.length);
+    if (withEntries.length) {
+      const page = await readFrameQuietly('localStorage');
+      const tabId = get().tab.id;
+      const match = withEntries.find((origin) => page.origin && origin.origin === page.origin);
+      otherOrigins = withEntries.length - (match ? 1 : 0);
+      if (match && tabId !== null) {
+        const before = new Map(page.entries.map((entry) => [entry.key, entry]));
+        try {
+          for (const entry of match.entries)
+            await services.pageStorage.set(tabId, 'localStorage', entry.key, entry.value);
+          storageWritten = match.entries.length;
+          storageUndo = {
+            tabId,
+            area: 'localStorage',
+            set: match.entries.flatMap((entry) => before.get(entry.key) ?? []),
+            remove: match.entries
+              .filter((entry) => !before.has(entry.key))
+              .map((entry) => entry.key)
+          };
+        } catch {
+          failed += 1;
+        }
+      }
+    }
+
     const imported = created.length + overwritten.length;
-    if (imported) {
+    if (imported || storageWritten) {
       const undoId = await pushUndo({
         label: `Imported ${imported} cookies`,
         restore: overwritten,
-        remove: created
+        remove: created,
+        ...(storageUndo ? { storage: storageUndo } : {})
       });
       await refreshCookies();
+      if (storageUndo && get().storage.area === 'localStorage') await loadStorage('localStorage');
+      const parts = [`Imported ${imported} cookie${imported === 1 ? '' : 's'}`];
+      if (storageWritten)
+        parts.push(`${storageWritten} localStorage item${storageWritten === 1 ? '' : 's'}`);
+      const skipped = plan.invalidCount + failed;
       notify(
-        `Imported ${imported} cookie${imported === 1 ? '' : 's'}${plan.invalidCount + failed ? `, skipped ${plan.invalidCount + failed}` : ''}.`,
+        `${parts.join(' and ')}${skipped ? `, skipped ${skipped}` : ''}.${
+          otherOrigins
+            ? ` localStorage for ${otherOrigins} other origin${otherOrigins === 1 ? '' : 's'} wasn’t imported; open that site and import again.`
+            : ''
+        }`,
         failed ? 'error' : 'success',
-        { undoId, reload: touchesPage([...overwritten, ...created]) }
+        { undoId, reload: touchesPage([...overwritten, ...created], Boolean(storageUndo)) }
       );
     } else {
       notify(plan.total ? 'No cookies could be imported.' : 'The file has no cookies.', 'error');
@@ -512,7 +565,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
   async function deliver(target: ExportTarget, payload: unknown, filename: string, what: string) {
     try {
       if (target === 'clipboard') {
-        const ok = await services.copy(JSON.stringify(payload, null, 2));
+        const ok = await services.copy(
+          typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2)
+        );
         notify(
           ok ? `Copied ${what}.` : 'The clipboard is not available.',
           ok ? 'success' : 'error'
@@ -524,6 +579,36 @@ export function createAppController(store: Store<AppState>, services: Services) 
     } catch (error) {
       fail(error, 'Export failed.');
     }
+  }
+
+  /** Exports in a format other tools read. Playwright also gets this page's localStorage. */
+  async function exportCookiesAs(format: ExportFormat, cookies: Cookie[], target: ExportTarget) {
+    if (format === 'crumble') return exportCookies(cookies, target);
+    const label = get().siteMode === 'site' ? get().tab.domain : 'all-sites';
+    const what = `${cookies.length} cookie${cookies.length === 1 ? '' : 's'}`;
+    if (format === 'cookies-txt') {
+      return deliver(
+        target,
+        toCookiesTxt(cookies),
+        buildExportFilename('cookies', label).replace(/\.json$/, '.txt'),
+        `${what} as cookies.txt`
+      );
+    }
+    if (format === 'puppeteer') {
+      return deliver(
+        target,
+        toPuppeteerCookies(cookies),
+        buildExportFilename('puppeteer', label),
+        `${what} for Puppeteer`
+      );
+    }
+    const page = get().siteMode === 'site' ? await readFrameQuietly('localStorage') : null;
+    return deliver(
+      target,
+      toPlaywrightState(cookies, page?.origin ? [page] : []),
+      buildExportFilename('storage-state', label),
+      `${what}${page?.entries.length ? ' and localStorage' : ''} as Playwright storageState`
+    );
   }
 
   function exportCookies(cookies: Cookie[], target: ExportTarget) {
@@ -1011,6 +1096,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     deleteCookies: guard(deleteCookies),
     importCookies: guard(importCookies),
     exportCookies: guard(exportCookies),
+    exportCookiesAs: guard(exportCookiesAs),
     saveStorageEntry: guard(saveStorageEntry),
     removeStorageEntries: guard(removeStorageEntries),
     importStorage: guard(importStorage),

@@ -322,8 +322,8 @@ function SiteMenu({ group, onClose }: { group: CookieGroup; onClose(): void }) {
       run: run(() => void controller.exportCookies(group.cookies, 'clipboard'))
     },
     {
-      label: `Export ${count} ${noun} to file`,
-      run: run(() => void controller.exportCookies(group.cookies, 'file'))
+      label: `Export ${count} ${noun}…`,
+      run: run(() => controller.open({ kind: 'export', cookies: group.cookies }))
     },
     {
       label: `Delete ${count} ${noun}…`,

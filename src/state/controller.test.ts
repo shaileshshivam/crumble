@@ -390,3 +390,48 @@ describe('record and compare', () => {
     expect(store.getState().recordingResult).toBeNull();
   });
 });
+
+describe('tool formats', () => {
+  it('imports Playwright localStorage for the open page with one undo', async () => {
+    const { store, controller, fakeCookies, fakeScripting } = await setup();
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    const origin = store.getState().storage.origin;
+    await controller.importCookies(
+      [{ name: 'pw', value: '1', domain: 'app.example.com', path: '/' }],
+      [
+        {
+          origin,
+          entries: [
+            { key: 'token', value: 'from-pw' },
+            { key: 'new', value: 'x' }
+          ]
+        },
+        { origin: 'https://elsewhere.test', entries: [{ key: 'a', value: 'b' }] }
+      ]
+    );
+    expect(fakeCookies.find('pw')).toHaveLength(1);
+    expect(fakeScripting.local()).toMatchObject({ token: 'from-pw', new: 'x' });
+    expect(store.getState().notice?.text).toMatch(
+      /Imported 1 cookie and 2 localStorage items\. localStorage for 1 other origin/
+    );
+    await controller.undo();
+    expect(fakeCookies.find('pw')).toEqual([]);
+    expect(fakeScripting.local()).toEqual({ theme: 'dark', token: '{"a":1}' });
+  });
+
+  it('saves cookies.txt as text and Playwright state as JSON', async () => {
+    const { controller, fakeCookies, download } = await setup();
+    const cookies = fakeCookies.find('sid');
+    await controller.exportCookiesAs('cookies-txt', cookies, 'file');
+    const last = () => download.mock.calls.at(-1) as unknown as [string, unknown];
+    const [name, data] = last();
+    expect(name).toMatch(/^crumble-cookies-.*\.txt$/);
+    expect(data).toContain('# Netscape HTTP Cookie File');
+    await controller.exportCookiesAs('playwright', cookies, 'file');
+    expect(last()[1]).toMatchObject({
+      cookies: [{ name: 'sid' }],
+      origins: [{ localStorage: expect.arrayContaining([{ name: 'theme', value: 'dark' }]) }]
+    });
+  });
+});

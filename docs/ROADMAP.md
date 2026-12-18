@@ -100,13 +100,27 @@ Shipped: **Size and limits…** (in ⋯ and ⌘K, and from a cookie's **Size** l
 
 ## Phase B: work faster
 
-### M7. Formats developers use 🟡
+### M7. Formats developers use ✅
 
 Export and import: Playwright `storageState` (cookies + localStorage per origin), Netscape `cookies.txt`, Puppeteer cookie JSON. Copy as `fetch()` beside cURL. Auto-detect on import.
 
 Done when: a Playwright test can load an exported state and is logged in on the e2e site; `curl -b cookies.txt` sends the same cookies.
 
-### M8. Quick toggles for flags ⬜
+Shipped: **Export N cookies…** (⋯, ⌘K, and each site's menu in grouped view) opens a format picker with **Copy** and **Save file…**:
+
+- **Crumble JSON**.
+- **Playwright storageState**, with this page's localStorage in site mode.
+- **cookies.txt**, with `#HttpOnly_` lines, saved as `.txt`.
+- **Puppeteer**.
+
+**Import** auto-detects all four. Playwright localStorage is written to the open page when the origin matches; other origins are named in the notice. One undo covers cookies and storage. **Copy as fetch** sits in the cookie's Copy as row and in Will it be sent?.
+
+e2e checks:
+
+- A fresh Playwright browser with the exported state sends exactly the cookies Chrome sends and has the localStorage.
+- `curl -b cookies.txt` sends the same cookies.
+
+### M8. Quick toggles for flags 🟡
 
 Pinned cookies or storage keys whose value is boolean-like (`true/false`, `1/0`, `on/off`, `yes/no`) show as switches in a strip above the list. Flipping writes the matching opposite form, optionally reloads.
 

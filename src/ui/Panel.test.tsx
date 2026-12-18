@@ -235,7 +235,7 @@ describe('panel', () => {
     const { fakeCookies } = await renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
-    fireEvent.change(screen.getByLabelText('JSON to import'), {
+    fireEvent.change(screen.getByLabelText('Text to import'), {
       target: {
         value: JSON.stringify([
           { name: 'imported', value: '1', domain: 'app.example.com', path: '/' }
@@ -317,13 +317,13 @@ describe('panel', () => {
     await renderPanel();
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
-    fireEvent.change(screen.getByLabelText('JSON to import'), {
+    fireEvent.change(screen.getByLabelText('Text to import'), {
       target: { value: '[{"key":"a","value":"1"}]' }
     });
     expect(screen.getByText(/Switch to Local or Session first/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.change(screen.getByLabelText('JSON to import'), { target: { value: '{bad' } });
-    expect(screen.getByText(/Not valid JSON/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Text to import'), { target: { value: '{bad' } });
+    expect(screen.getByText(/Not JSON or a cookies.txt file/)).toBeTruthy();
   });
 
   it('names the warning on the row and explains the filter', async () => {
@@ -498,5 +498,32 @@ describe('panel', () => {
     expect(within(sites).getByText('example.com')).toBeTruthy();
     expect(within(sites).getByText('This site')).toBeTruthy();
     expect(within(sheet).getAllByRole('meter').length).toBeGreaterThan(3);
+  });
+
+  it('imports cookies.txt and exports for other tools', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Text to import' }), {
+      target: {
+        value: '# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tTRUE\t0\tfrom_curl\tyes\n'
+      }
+    });
+    expect(screen.getByText('cookies.txt: 1 cookie')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    });
+    expect(fakeCookies.find('from_curl')[0]).toMatchObject({
+      domain: '.example.com',
+      secure: true
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Export \d+ cookies…$/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /cookies\.txt/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    });
+    expect(clipboard.at(-1)).toContain('\tfrom_curl\tyes');
   });
 });

@@ -1,3 +1,4 @@
+import { detectImportFormat, type ImportFormat } from '../../lib/cookie-formats';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CloseIcon } from '../../components/value/icons';
 import type { Cookie } from '../../services/cookies';
@@ -195,6 +196,13 @@ export function ConfirmDeleteStorage({ keys }: { keys: string[] }) {
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
+const FORMAT_NAME: Record<ImportFormat, string> = {
+  crumble: 'Crumble JSON',
+  playwright: 'Playwright storageState',
+  'cookies-txt': 'cookies.txt',
+  puppeteer: 'Puppeteer cookies'
+};
+
 export function ImportDialog() {
   const controller = useController();
   const scope = useAppState((s) => s.scope);
@@ -203,20 +211,29 @@ export function ImportDialog() {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  let parsed: unknown = undefined;
-  let parseError: string | null = null;
-  if (text.trim()) {
-    try {
-      parsed = JSON.parse(text);
-    } catch (e) {
-      parseError = e instanceof Error ? `Not valid JSON: ${e.message}` : 'Not valid JSON.';
-    }
-  }
-  const kind = parsed === undefined ? null : detectImportKind(parsed);
+  const detected = text.trim() ? detectImportFormat(text) : null;
+  const parseError =
+    text.trim() && !detected
+      ? 'Not JSON or a cookies.txt file. Paste Crumble, Playwright or Puppeteer JSON, or cookies.txt.'
+      : null;
+  const parsed = detected?.format === 'crumble' ? detected.json : undefined;
+  // Other tools' formats are always cookies (plus Playwright localStorage).
+  const kind: ImportKind | null = !detected
+    ? null
+    : detected.format === 'crumble'
+      ? detectImportKind(parsed)
+      : 'cookies';
   const storageBlocked = kind === 'storage' && scope === 'cookies';
+  const toolCookies = detected?.cookies;
+  const storageItems = detected?.origins?.reduce((n, origin) => n + origin.entries.length, 0) ?? 0;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   const describe: Record<ImportKind, string> = {
-    cookies: `${Array.isArray(parsed) ? parsed.length : 0} cookies`,
+    cookies: toolCookies
+      ? `${FORMAT_NAME[detected.format]}: ${plural(toolCookies.length, 'cookie')}${
+          storageItems ? `, ${plural(storageItems, 'localStorage item')}` : ''
+        }`
+      : `${Array.isArray(parsed) ? parsed.length : 0} cookies`,
     storage: 'Web storage entries',
     profile: 'A Crumble profile',
     unknown: 'Unrecognised format'
@@ -227,7 +244,8 @@ export function ImportDialog() {
     setBusy(true);
     setError(null);
     try {
-      if (kind === 'cookies') await controller.importCookies(parsed);
+      if (toolCookies) await controller.importCookies(toolCookies, detected?.origins ?? []);
+      else if (kind === 'cookies') await controller.importCookies(parsed);
       else if (kind === 'storage') await controller.importStorage(parsed);
       else await controller.importProfile(parsed);
       controller.close();
@@ -272,11 +290,13 @@ export function ImportDialog() {
         >
           Choose file…
         </button>
-        <span className="p-faint">or paste JSON below</span>
+        <span className="p-faint">
+          or paste below: Crumble, Playwright, Puppeteer or cookies.txt
+        </span>
         <input
           ref={fileRef}
           type="file"
-          accept="application/json,.json"
+          accept="application/json,.json,text/plain,.txt"
           hidden
           aria-label="Import file"
           onChange={async (event) => {
@@ -293,7 +313,7 @@ export function ImportDialog() {
       </div>
       <textarea
         className="p-input p-textarea is-tall"
-        aria-label="JSON to import"
+        aria-label="Text to import"
         spellCheck={false}
         placeholder='[{"name": "sid", "value": "…", "domain": "example.com"}]'
         value={text}
@@ -305,7 +325,7 @@ export function ImportDialog() {
             error ??
             (storageBlocked
               ? 'This is web storage. Switch to Local or Session first, so it goes to the right place.'
-              : 'This doesn’t look like cookies, storage or a profile exported by Crumble.')}
+              : 'This doesn’t look like cookies, storage or a profile.')}
         </p>
       ) : null}
     </Dialog>

@@ -1,3 +1,8 @@
+import { execFile } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 /** Row button for a cookie or storage key in the panel list. */
@@ -327,5 +332,80 @@ test.describe('with site access', () => {
     );
     expect(shown).toBe(Buffer.byteLength(sent));
     await expect(note).toContainText(`${sent.split('; ').length} cookies`);
+  });
+
+  test('exports state that Playwright and curl can use', async ({ openPanel, site, siteUrl }) => {
+    await site.evaluate(() => localStorage.setItem('signed_in_user', '42'));
+    const panel = await openPanel();
+    await expect(row(panel, 'session')).toBeVisible();
+    // Keep what the panel copies (reading the clipboard back needs a permission
+    // Chrome doesn't grant to extension pages in tests).
+    await panel.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: async (text: string) => {
+          (window as unknown as { copied: string }).copied = text;
+        }
+      });
+    });
+    const exportAs = async (format: RegExp) => {
+      await panel.getByRole('button', { name: 'More actions' }).click();
+      await panel.getByRole('menuitem', { name: /^Export \d+ cookies…$/ }).click();
+      await panel.getByRole('radio', { name: format }).click();
+      await panel.getByRole('button', { name: 'Copy', exact: true }).click();
+      await expect(panel.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
+      return panel.evaluate(() => (window as unknown as { copied: string }).copied);
+    };
+
+    // What Chrome itself sends to the site.
+    const request = site.waitForRequest((r) => r.isNavigationRequest());
+    await site.reload();
+    const chromeSends = ((await (await request).headerValue('cookie')) ?? '').split('; ').sort();
+
+    // 1. A fresh Playwright browser loaded with the exported storageState is signed in.
+    const state = JSON.parse(await exportAs(/Playwright/));
+    const browser = await chromium.launch({
+      args: ['--host-resolver-rules=MAP *.crumble.test 127.0.0.1, MAP crumble.test 127.0.0.1']
+    });
+    try {
+      const fresh = await browser.newContext({ storageState: state });
+      const page = await fresh.newPage();
+      const sent = page.waitForRequest((r) => r.isNavigationRequest());
+      await page.goto(`${siteUrl}account`);
+      expect(((await (await sent).headerValue('cookie')) ?? '').split('; ').sort()).toEqual(
+        chromeSends
+      );
+      expect(await page.evaluate(() => localStorage.getItem('signed_in_user'))).toBe('42');
+    } finally {
+      await browser.close();
+    }
+
+    // 2. curl -b cookies.txt sends the same cookies.
+    const dir = mkdtempSync(join(tmpdir(), 'crumble-'));
+    const file = join(dir, 'cookies.txt');
+    writeFileSync(file, await exportAs(/cookies\.txt/));
+    const url = new URL(siteUrl);
+    // Async: the test site's server runs in this same process.
+    const curl = await new Promise<{ stderr: string }>((resolve, reject) => {
+      execFile(
+        'curl',
+        [
+          '-sv',
+          '-o',
+          '/dev/null',
+          '--max-time',
+          '10',
+          '--resolve',
+          `${url.hostname}:${url.port}:127.0.0.1`,
+          '-b',
+          file,
+          siteUrl
+        ],
+        { encoding: 'utf8' },
+        (error, _stdout, stderr) => (error ? reject(error) : resolve({ stderr }))
+      );
+    });
+    const header = curl.stderr.match(/^> Cookie: (.*)$/m)?.[1]?.trim() ?? '';
+    expect(header.split('; ').sort()).toEqual(chromeSends);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -13,6 +13,7 @@ import { TimelineSheet } from './components/Timeline';
 import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
+import { ExportDialog } from './components/Export';
 import {
   AccessBanner,
   EmptyState,
@@ -176,6 +177,8 @@ function Overlays() {
       return <SendCheckSheet />;
     case 'sizes':
       return <SizeSheet />;
+    case 'export':
+      return <ExportDialog cookies={overlay.cookies} />;
     default:
       return null;
   }

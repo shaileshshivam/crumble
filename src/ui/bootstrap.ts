@@ -14,11 +14,15 @@ import { createInitialState } from '../state/app-state';
 import { createAppController, type Services } from '../state/controller';
 
 /**
- * Saves JSON through chrome.downloads (Save As). Resolves true once the
+ * Saves JSON (or plain text) through chrome.downloads (Save As). Resolves true once the
  * file is written, false if the user cancels the dialog.
  */
 export async function downloadJson(filename: string, data: unknown): Promise<boolean> {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  // Text formats (cookies.txt) are saved as-is; everything else as JSON.
+  const blob =
+    typeof data === 'string'
+      ? new Blob([data], { type: 'text/plain' })
+      : new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   try {
     if (!chrome.downloads?.download) {

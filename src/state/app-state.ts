@@ -39,6 +39,7 @@ export type Overlay =
   | { kind: 'recording' }
   | { kind: 'send-check' }
   | { kind: 'sizes' }
+  | { kind: 'export'; cookies: Cookie[] }
   | { kind: 'menu' };
 
 export interface StorageState {

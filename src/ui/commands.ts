@@ -60,10 +60,10 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       },
       {
         id: 'export-file',
-        label: `Export ${plural(visible.length, 'cookie')} to file`,
+        label: `Export ${plural(visible.length, 'cookie')}…`,
         section: 'Export',
         inMenu: true,
-        run: () => void controller.exportCookies(visible, 'file')
+        run: () => controller.open({ kind: 'export', cookies: visible })
       },
       {
         id: 'export-clipboard',

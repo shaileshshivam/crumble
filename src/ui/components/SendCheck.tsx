@@ -1,3 +1,4 @@
+import { fetchSnippet } from '../../lib/cookie-formats';
 import { useId, useState } from 'react';
 import { getCookieIdentityKey } from '../../../app/cookie-data.js';
 import {
@@ -58,6 +59,21 @@ export function SendCheckSheet() {
             Worked out from the cookie rules. Nothing is requested.
           </span>
           <span className="p-spacer" />
+          <button
+            type="button"
+            className="p-btn"
+            disabled={!result?.header}
+            title="A fetch() call with these cookies, for Node, Deno or Bun"
+            onClick={() =>
+              result?.target &&
+              void controller.copy(
+                fetchSnippet(result.target.url.href, result.header),
+                'fetch() call'
+              )
+            }
+          >
+            Copy as fetch
+          </button>
           <button
             type="button"
             className="p-btn"

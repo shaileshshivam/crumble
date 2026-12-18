@@ -1,3 +1,4 @@
+import { fetchSnippet } from '../lib/cookie-formats';
 import { formatSameSite, getCookiePartitionSite } from '../../app/cookie-data.js';
 import { decodeValue, primaryValueTag } from '../lib/value-decoder';
 import type { Cookie } from '../services/cookies';
@@ -155,6 +156,7 @@ export function cookieCopyFormats(cookie: Cookie): CopyFormat[] {
       label: 'cURL',
       text: `curl -b ${shellQuote(pair)} ${shellQuote(`${scheme}://${host}${cookie.path}`)}`
     },
+    { label: 'fetch', text: fetchSnippet(`${scheme}://${host}${cookie.path}`, pair) },
     { label: 'JSON', text: JSON.stringify(cookie, null, 2) }
   ];
 }
