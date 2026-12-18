@@ -23,6 +23,9 @@ import {
 } from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
+import { checkCookie, explainRule, siteOf } from '../../state/send-check';
+import { registrableDomain } from '../../services/permissions';
+import { siteOfCookie } from '../../state/selectors';
 import {
   byteSize,
   cookieCopyFormats,
@@ -152,6 +155,18 @@ function ValueBlock({ name, value }: { name: string; value: string }) {
   return <ValueViewer key={`${name}\u0000${value}`} name={name} raw={value} />;
 }
 
+/** Whether the open page's own requests carry this cookie, for cookies of its site. */
+function pageVerdict(cookie: Cookie, tabUrl: string, now: number) {
+  if (!/^https?:/.test(tabUrl)) return null;
+  const url = new URL(tabUrl);
+  if (siteOfCookie(cookie) !== registrableDomain(url.hostname.toLowerCase())) return null;
+  const verdict = checkCookie(cookie, url, 'same-site', siteOf(url), now);
+  return {
+    sent: verdict.sent,
+    reasons: verdict.blocked.map((rule) => explainRule(rule, cookie, url).toLowerCase()).join('; ')
+  };
+}
+
 export function CookieDetail() {
   const controller = useController();
   const cookie = useAppState(selectSelectedCookie);
@@ -175,6 +190,7 @@ export function CookieDetail() {
   // site the browser would stop sending the cookie.
   const canMakeSecure = !shown.secure && tabUrl.startsWith('https:') && !gone;
   const expiresMs = shown.expirationDate ? shown.expirationDate * 1000 : null;
+  const thisPage = pageVerdict(shown, tabUrl, now);
 
   return (
     <Sheet
@@ -284,6 +300,26 @@ export function CookieDetail() {
       ) : null}
 
       <div className="p-props">
+        {thisPage ? (
+          <Prop
+            label="This page"
+            value={
+              <span className="p-page-verdict">
+                <span className={thisPage.sent ? 'is-sent' : 'is-blocked'}>
+                  {thisPage.sent ? 'Sent with its requests' : `Not sent: ${thisPage.reasons}`}
+                </span>
+                <button
+                  type="button"
+                  className="p-link-btn is-inline"
+                  onClick={() => controller.open({ kind: 'send-check' })}
+                >
+                  Check another request
+                </button>
+              </span>
+            }
+            onCopied={onCopied}
+          />
+        ) : null}
         <Prop label="Domain" value={shown.domain} copy={shown.domain} mono onCopied={onCopied} />
         <Prop
           label="Sent to"

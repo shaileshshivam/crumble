@@ -207,6 +207,13 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         ]
       : []),
     {
+      id: 'send-check',
+      label: 'Will it be sent?…',
+      section: 'Actions',
+      inMenu: true,
+      run: () => controller.open({ kind: 'send-check' })
+    },
+    {
       id: 'activity',
       label: 'Activity…',
       section: 'Actions',

@@ -11,6 +11,7 @@ import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
 import { RecordingBar, RecordingSheet } from './components/Recording';
+import { SendCheckSheet } from './components/SendCheck';
 import {
   AccessBanner,
   EmptyState,
@@ -170,6 +171,8 @@ function Overlays() {
       return <TimelineSheet />;
     case 'recording':
       return <RecordingSheet />;
+    case 'send-check':
+      return <SendCheckSheet />;
     default:
       return null;
   }

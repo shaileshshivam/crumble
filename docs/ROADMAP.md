@@ -68,13 +68,21 @@ Shipped: **Record changes** (in ⋯ and ⌘K) snapshots all readable cookies plu
 - **Last recording…** in ⌘K reopens it.
 - In memory only.
 
-### M5. Will this cookie be sent? 🟡
+### M5. Will this cookie be sent? ✅
 
 For a URL (default: current page) and request kind (same-site navigation, cross-site navigation, cross-site subresource), list cookies that are sent and those that aren't, each with the browser rule that excludes it: domain, path, Secure on http, SameSite, partition, expired. Pure function over the cookie list; no network.
 
 Done when: matches Chrome's own `cookies.getAll({ url })` for the sent set on the e2e site, and every exclusion names its rule.
 
-### M6. Size and limits ⬜
+Shipped: **Will it be sent?…** (in ⋯ and ⌘K, and from a cookie's new **This page** line).
+
+- Takes a request URL (defaults to the page) and a request type: same site, a link from another site, or embedded on another site (with the embedding page).
+- Lists sent cookies in header order, with the `Cookie:` header (masked when values are masked) and **Copy header**.
+- Lists the site's cookies that aren't sent, each naming its rule: expired, domain, host-only, path, Secure over http (localhost counts as secure), SameSite Strict/Lax (no SameSite means Lax), partition.
+- Unpartitioned cookies on cross-site embeds are tagged "third-party", because they go only if the browser allows third-party cookies, which Crumble can't read.
+- The e2e test checks the sent set against Chrome's `cookies.getAll({ url })` for three URLs.
+
+### M6. Size and limits 🟡
 
 Size per cookie (name + value bytes), per site, and the `Cookie` header for the current page. Facts only: over 4096 bytes per cookie (browser drops it), more than 180 cookies on a domain (browser evicts the oldest), header approaching common server limits (shown as information, with the size).
 

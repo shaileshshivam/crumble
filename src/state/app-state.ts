@@ -37,6 +37,7 @@ export type Overlay =
   | { kind: 'palette' }
   | { kind: 'timeline' }
   | { kind: 'recording' }
+  | { kind: 'send-check' }
   | { kind: 'menu' };
 
 export interface StorageState {

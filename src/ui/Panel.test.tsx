@@ -458,4 +458,31 @@ describe('panel', () => {
     });
     expect(fakeCookies.find('session_id')).toEqual([]);
   });
+
+  it('explains which cookies a request carries', async () => {
+    await renderPanel();
+    fireEvent.click(row('theme'));
+    expect(screen.getByText('Sent with its requests')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check another request' }));
+
+    const sheet = await screen.findByRole('region', { name: 'Will it be sent?' });
+    expect(within(sheet).getByRole('textbox', { name: 'Request URL' })).toHaveProperty(
+      'value',
+      'https://app.example.com/home'
+    );
+    const sent = within(sheet).getByRole('region', { name: 'Sent' });
+    expect(within(sent).getByRole('button', { name: 'auth' })).toBeTruthy();
+    expect(within(sent).getByRole('button', { name: 'theme' })).toBeTruthy();
+
+    // Over plain http, Secure cookies stay home.
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Request URL' }), {
+      target: { value: 'http://app.example.com/home' }
+    });
+    const notSent = within(sheet).getByRole('region', { name: 'Not sent' });
+    expect(within(notSent).getAllByText('Secure, but the URL is not HTTPS')).toHaveLength(2);
+    expect(within(sheet).getByText('No cookies go with this request.')).toBeTruthy();
+
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Embedded on another site' }));
+    expect(within(sheet).getByRole('textbox', { name: 'Page that embeds it' })).toBeTruthy();
+  });
 });

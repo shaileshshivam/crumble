@@ -253,4 +253,50 @@ test.describe('with site access', () => {
     expect(state.cookie).not.toContain('auth_token=');
     expect(state.user).toBeNull();
   });
+
+  test('agrees with Chrome on which cookies a request carries', async ({
+    openPanel,
+    context,
+    siteUrl
+  }) => {
+    const port = new URL(siteUrl).port;
+    // Cookies that the path, host-only and Secure rules each exclude somewhere.
+    await context.addCookies([
+      { name: 'admin', value: '1', domain: 'app.crumble.test', path: '/admin' },
+      { name: 'shop', value: '1', domain: 'shop.crumble.test', path: '/' },
+      { name: 'sec', value: '1', domain: '.crumble.test', path: '/', secure: true }
+    ]);
+    const panel = await openPanel();
+    await expect(row(panel, 'admin')).toBeVisible();
+    await panel.getByRole('button', { name: 'More actions' }).click();
+    await panel.getByRole('menuitem', { name: 'Will it be sent?…' }).click();
+    const sheet = panel.getByRole('region', { name: 'Will it be sent?' });
+    const input = sheet.getByRole('textbox', { name: 'Request URL' });
+
+    for (const path of [
+      'http://app.crumble.test',
+      'http://app.crumble.test',
+      'http://shop.crumble.test'
+    ].map((origin, i) => `${origin}:${port}${['/', '/admin/users', '/'][i]}`)) {
+      await input.fill(path);
+      const chrome = await panel.evaluate(
+        async (url) => (await chrome.cookies.getAll({ url })).map((c) => c.name).sort(),
+        path
+      );
+      const ours = (
+        await sheet
+          .getByRole('region', { name: 'Sent', exact: true })
+          .locator('.p-tl-name')
+          .allTextContents()
+      ).sort();
+      expect(ours, path).toEqual(chrome);
+    }
+
+    // Every exclusion names its rule.
+    await input.fill(`http://app.crumble.test:${port}/`);
+    const notSent = sheet.getByRole('region', { name: 'Not sent' });
+    await expect(notSent).toContainText('Path /admin doesn’t match /');
+    await expect(notSent).toContainText('Domain shop.crumble.test doesn’t cover app.crumble.test');
+    await expect(notSent).toContainText('Secure, but the URL is not HTTPS');
+  });
 });
