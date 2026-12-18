@@ -69,9 +69,10 @@ async function renderPanel(options: { granted?: string[] } = {}) {
   const download = vi.fn(async () => true);
   const permissions = createFakePermissions(options.granted ?? ['<all_urls>']);
   const store = createStore(createInitialState());
+  const tabs = createFakeTabs();
   const controller = createAppController(store, {
     cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
-    tabs: createTabService(createFakeTabs().api, undefined),
+    tabs: createTabService(tabs.api, undefined),
     pageStorage: createPageStorageService(fakeScripting.api),
     persistence: createPersistence(createMemoryArea(), createMemoryArea()),
     permissions: createPermissionService(permissions.api),
@@ -89,7 +90,7 @@ async function renderPanel(options: { granted?: string[] } = {}) {
   await act(async () => {
     await controller.start();
   });
-  return { store, controller, fakeCookies, fakeScripting, download, permissions };
+  return { store, controller, fakeCookies, fakeScripting, download, permissions, tabs };
 }
 
 const rowNames = () => [...document.querySelectorAll('.p-row-name')].map((el) => el.textContent);
@@ -394,5 +395,19 @@ describe('panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Delete 3 shown cookies/ }));
     expect(await screen.findByText('example.com 2 · other.com 1')).toBeTruthy();
+  });
+
+  it('offers to reload the page after a change', async () => {
+    const { tabs } = await renderPanel();
+    fireEvent.click(row('theme'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete theme' }));
+    });
+    const toast = await screen.findByRole('status');
+    expect(within(toast).getByRole('button', { name: /Undo/ })).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(toast).getByRole('button', { name: 'Reload page' }));
+    });
+    expect(tabs.reloads).toEqual([1]);
   });
 });

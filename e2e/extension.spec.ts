@@ -179,4 +179,16 @@ test.describe('with site access', () => {
     expect(await context.cookies(other)).toEqual([]);
     expect((await context.cookies(siteUrl)).length).toBe(3);
   });
+
+  test('reloads the inspected page after a change', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Value' }).fill('reloaded');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    const request = site.waitForRequest((r) => r.isNavigationRequest());
+    await panel.getByRole('button', { name: 'Reload page' }).click();
+    // The reload sent the edited cookie to the server.
+    expect(await (await request).headerValue('cookie')).toContain('plain=reloaded');
+  });
 });

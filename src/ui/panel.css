@@ -1443,11 +1443,23 @@ select.p-input {
   flex: none;
   height: 28px;
   padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border-radius: var(--g-radius-sm);
   border: 0;
-  background: color-mix(in srgb, var(--g-toast-text) 14%, transparent);
+  background: color-mix(in oklch, var(--g-toast-text) 14%, transparent);
   color: var(--g-toast-text);
   font: 500 12.5px/1 var(--g-font-sans);
+  transition: background var(--g-motion-fast);
+}
+
+.p-toast-btn:hover {
+  background: color-mix(in oklch, var(--g-toast-text) 22%, transparent);
+}
+
+.p-toast-btn + .p-toast-btn {
+  margin-left: -2px;
 }
 
 .p-toast-kbd {

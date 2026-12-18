@@ -20,6 +20,8 @@ export interface Notice {
   text: string;
   /** When set, the toast offers Undo for this entry. */
   undoId?: string;
+  /** The change reaches the inspected page: offer to reload it. */
+  reload?: boolean;
 }
 
 /** The sheet or dialog on top of the list, if any. */

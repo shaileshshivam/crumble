@@ -245,3 +245,35 @@ describe('app controller failures', () => {
     });
   });
 });
+
+describe('reload to apply', () => {
+  it('offers a reload only when the change reaches the inspected page', async () => {
+    const { store, controller, tabs, fakeCookies } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    await controller.saveCookie({ ...sid!, value: 'new' }, sid!);
+    expect(store.getState().notice).toMatchObject({ reload: true });
+
+    // Another site's cookie doesn't affect this page.
+    controller.setSiteMode('all');
+    const [other] = fakeCookies.find('other');
+    await controller.saveCookie({ ...other!, value: '2' }, other!);
+    expect(store.getState().notice?.reload).toBeUndefined();
+
+    await controller.deleteCookies([other!]);
+    expect(store.getState().notice?.reload).toBeUndefined();
+    await controller.undo();
+    expect(store.getState().notice?.reload).toBeUndefined();
+
+    await controller.reloadPage();
+    expect(tabs.reloads).toEqual([1]);
+    expect(store.getState().notice).toBeNull();
+  });
+
+  it('offers a reload after page storage changes', async () => {
+    const { store, controller } = await setup();
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    await controller.saveStorageEntry('mode', 'light', null);
+    expect(store.getState().notice).toMatchObject({ reload: true });
+  });
+});

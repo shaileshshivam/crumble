@@ -33,10 +33,14 @@ import {
   type ProfileRecord,
   type UndoEntry
 } from '../services/persistence';
-import { grantedPermissions, type PermissionService } from '../services/permissions';
+import {
+  grantedPermissions,
+  registrableDomain,
+  type PermissionService
+} from '../services/permissions';
 import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
-import { selectScopedCookies, storagePinKey } from './selectors';
+import { selectScopedCookies, siteOfCookie, storagePinKey } from './selectors';
 
 export interface Services {
   cookies: CookieService;
@@ -75,9 +79,41 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   // ── notices ────────────────────────────────────────────────
 
-  function notify(text: string, tone: Notice['tone'] = 'info', undoId?: string) {
+  function notify(
+    text: string,
+    tone: Notice['tone'] = 'info',
+    options: { undoId?: string | undefined; reload?: boolean } = {}
+  ) {
     noticeSeq += 1;
-    set({ notice: { id: noticeSeq, text, tone, ...(undoId ? { undoId } : {}) } });
+    set({
+      notice: {
+        id: noticeSeq,
+        text,
+        tone,
+        ...(options.undoId ? { undoId: options.undoId } : {}),
+        ...(options.reload ? { reload: true } : {})
+      }
+    });
+  }
+
+  /**
+   * Whether a change reaches the inspected page, so offering a reload makes
+   * sense: its own storage, or cookies of its site (not other sites').
+   */
+  function touchesPage(cookies: Array<{ domain: string }>, storage = false): boolean {
+    const { tab } = get();
+    if (!tab.isWebPage || tab.id === null) return false;
+    if (storage) return true;
+    const site = registrableDomain(tab.domain.toLowerCase());
+    return cookies.some((cookie) => siteOfCookie(cookie) === site);
+  }
+
+  /** Reloads the inspected tab so it picks up cookie and storage changes. */
+  async function reloadPage() {
+    const { tab } = get();
+    dismissNotice();
+    if (tab.id === null) return;
+    await services.tabs.reload(tab.id);
   }
 
   function dismissNotice(id?: number) {
@@ -286,7 +322,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
         `Undo finished with ${failed} item${failed === 1 ? '' : 's'} that couldn’t be restored.`,
         'error'
       );
-    else notify('Undone.', 'success');
+    else
+      notify('Undone.', 'success', {
+        reload: touchesPage([...entry.restore, ...entry.remove], Boolean(entry.storage))
+      });
   }
 
   // ── cookies ────────────────────────────────────────────────
@@ -323,7 +362,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
       });
       set({ selectedId: getCookieIdentityKey(written) });
       await refreshCookies();
-      notify(original ? `Saved “${record.name}”.` : `Added “${record.name}”.`, 'success', undoId);
+      notify(original ? `Saved “${record.name}”.` : `Added “${record.name}”.`, 'success', {
+        undoId,
+        reload: touchesPage([record])
+      });
       return true;
     } catch (error) {
       fail(error, 'The cookie could not be saved.');
@@ -357,7 +399,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       notify(
         failed ? `${text}. ${failed} couldn’t be deleted.` : `${text}.`,
         failed ? 'error' : 'success',
-        undoId
+        { undoId, reload: touchesPage(deleted) }
       );
     } else {
       notify('Nothing could be deleted.', 'error');
@@ -392,7 +434,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       notify(
         `Imported ${imported} cookie${imported === 1 ? '' : 's'}${plan.invalidCount + failed ? `, skipped ${plan.invalidCount + failed}` : ''}.`,
         failed ? 'error' : 'success',
-        undoId
+        { undoId, reload: touchesPage([...overwritten, ...created]) }
       );
     } else {
       notify(plan.total ? 'No cookies could be imported.' : 'The file has no cookies.', 'error');
@@ -468,7 +510,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       });
       set({ selectedId: key });
       await loadStorage(target.area);
-      notify(`Saved “${key}”.`, 'success', undoId);
+      notify(`Saved “${key}”.`, 'success', { undoId, reload: touchesPage([], true) });
       return true;
     } catch (error) {
       fail(error, 'The value could not be saved.');
@@ -491,7 +533,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       });
       if (keys.includes(get().selectedId ?? '')) set({ selectedId: null });
       await loadStorage(target.area);
-      notify(`${text}.`, 'success', undoId);
+      notify(`${text}.`, 'success', { undoId, reload: touchesPage([], true) });
     } catch (error) {
       fail(error, 'The value could not be deleted.');
     }
@@ -526,11 +568,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
         }
       });
       await loadStorage(target.area);
-      notify(
-        `Imported ${incoming.length} item${incoming.length === 1 ? '' : 's'}.`,
-        'success',
-        undoId
-      );
+      notify(`Imported ${incoming.length} item${incoming.length === 1 ? '' : 's'}.`, 'success', {
+        undoId,
+        reload: touchesPage([], true)
+      });
     } catch (error) {
       fail(error, 'Import failed.');
     }
@@ -656,9 +697,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
     await refreshCookies();
     if (get().storage.area) await loadStorage(get().storage.area as StorageArea);
     notify(
-      `Applied “${profile.name}”${failed ? `, ${failed} item${failed === 1 ? '' : 's'} skipped` : ''}. Reload the page to use it.`,
+      `Applied “${profile.name}”${failed ? `, ${failed} item${failed === 1 ? '' : 's'} skipped` : ''}.`,
       failed ? 'error' : 'success',
-      undoId
+      { undoId, reload: touchesPage([...overwritten, ...created], Boolean(storageUndo)) }
     );
   }
 
@@ -785,6 +826,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     toggleCookiePin,
     toggleStoragePin,
     findProfileByName,
+    reloadPage: guard(reloadPage),
     setMask,
     setGroupBySite,
     setSiteSort,

@@ -39,13 +39,13 @@ Done when: grouping, filtering, search, collapse, per-site actions and keyboard 
 
 Shipped notes: subdomains show under the expiry (not as a name prefix) so long cookie names stay readable; "All sites" uses a globe badge; collapse state is per panel session, grouping and sort are persisted.
 
-### M2. Reload to apply 🟡
+### M2. Reload to apply ✅
 
 After edits, deletes, imports, profile switches and undo, the toast offers **Reload page** (cookie changes reach the page on its next request). Uses `chrome.tabs.reload`; no new permission.
 
 Done when: every mutating action offers it once (not stacked), and it reloads the inspected tab, not the active one, when pinned with `?tab=`.
 
-### M3. Change timeline ⬜
+### M3. Change timeline 🟡
 
 A live log of cookie changes while the panel is open: added, changed (old → new value diff), removed, with Chrome's cause (`explicit`, `expired`, `expired_overwrite`, `evicted`, `overwrite` folded into "changed"). Filter by current site or all; clear; copy as JSON. Kept in memory, capped (e.g. 500 entries).
 

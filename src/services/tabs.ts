@@ -15,6 +15,7 @@ export interface ActiveTab {
 
 export interface TabsApi {
   query(query: chrome.tabs.QueryInfo): Promise<chrome.tabs.Tab[]>;
+  reload(tabId: number): Promise<void>;
   onActivated: {
     addListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void;
     removeListener(cb: (info: chrome.tabs.OnActivatedInfo) => void): void;
@@ -39,6 +40,8 @@ export interface WindowsApi {
 
 export interface TabService {
   getActiveTab(): Promise<ActiveTab>;
+  /** Reloads a tab so the page picks up cookie and storage changes. */
+  reload(tabId: number): Promise<void>;
   /** Fires when the user switches tab or window, or the active tab navigates. */
   onActiveTabChanged(listener: () => void): () => void;
 }
@@ -71,6 +74,7 @@ export function createTabService(
   resolveStoreId: (tab: chrome.tabs.Tab) => Promise<string | null> = async () => null
 ): TabService {
   return {
+    reload: (tabId) => tabs.reload(tabId),
     async getActiveTab() {
       const [tab] = await tabs.query({ active: true, currentWindow: true });
       if (!tab) return describeTab(null);
@@ -122,6 +126,7 @@ export function createPinnedTabService(
   resolveStoreId: (tab: chrome.tabs.Tab) => Promise<string | null> = async () => null
 ): TabService {
   return {
+    reload: (tabId) => tabs.reload(tabId),
     async getActiveTab() {
       try {
         const tab = await tabs.get(tabId);

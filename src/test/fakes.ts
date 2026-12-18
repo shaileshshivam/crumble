@@ -245,9 +245,13 @@ export function createFakeTabs(tab: Partial<chrome.tabs.Tab> = {}) {
   const updated = new Set<
     (id: number, info: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => void
   >();
+  const reloads: number[] = [];
   const api: TabsApi = {
     async query() {
       return [current];
+    },
+    async reload(tabId) {
+      reloads.push(tabId);
     },
     onActivated: {
       addListener: (cb) => activated.add(cb),
@@ -257,6 +261,8 @@ export function createFakeTabs(tab: Partial<chrome.tabs.Tab> = {}) {
   };
   return {
     api,
+    /** Tab ids passed to reload(), in order. */
+    reloads,
     navigate(url: string) {
       current = { ...current, url };
       updated.forEach((cb) =>

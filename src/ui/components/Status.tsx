@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckIcon, LockIcon, WarnIcon } from '../../components/value/icons';
+import { CheckIcon, LockIcon, RefreshIcon, WarnIcon } from '../../components/value/icons';
 import { selectSiteCount } from '../../state/selectors';
 import { useAppState, useController } from '../app-context';
 
@@ -13,7 +13,7 @@ export function Toast() {
 
   useEffect(() => {
     if (!notice || hovered) return;
-    const ms = notice.undoId ? NOTICE_MS.undo : NOTICE_MS[notice.tone];
+    const ms = notice.undoId || notice.reload ? NOTICE_MS.undo : NOTICE_MS[notice.tone];
     const timer = setTimeout(() => controller.dismissNotice(notice.id), ms);
     return () => clearTimeout(timer);
   }, [notice, hovered, controller]);
@@ -23,16 +23,26 @@ export function Toast() {
       {notice ? (
         <div
           key={notice.id}
-          className={`p-toast p-enter is-${notice.tone}${notice.undoId ? ' has-action' : ''}`}
+          className={`p-toast p-enter is-${notice.tone}${notice.undoId || notice.reload ? ' has-action' : ''}`}
           role={notice.tone === 'error' ? 'alert' : 'status'}
           onPointerEnter={() => setHovered(true)}
           onPointerLeave={() => setHovered(false)}
         >
-          {notice.tone === 'success' && !notice.undoId ? (
+          {notice.tone === 'success' && !notice.undoId && !notice.reload ? (
             <CheckIcon size={13} className="p-toast-check" />
           ) : null}
           {notice.tone === 'error' ? <WarnIcon size={14} /> : null}
           <span className="p-toast-text">{notice.text}</span>
+          {notice.reload ? (
+            <button
+              type="button"
+              className="p-toast-btn"
+              title="Pages usually read cookies and storage when they load"
+              onClick={() => void controller.reloadPage()}
+            >
+              <RefreshIcon size={12} /> Reload page
+            </button>
+          ) : null}
           {notice.undoId ? (
             <button
               type="button"
