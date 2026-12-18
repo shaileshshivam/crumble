@@ -1,7 +1,5 @@
 // @ts-check
 
-import { isStorageArea } from './storage-contract.js';
-
 /**
  * @param {{ key: string; value: string }[]} entries
  * @param {{ storageArea: 'localStorage' | 'sessionStorage'; origin: string }} options
@@ -24,19 +22,6 @@ export function createStorageExportPayload(entries, options) {
 export function parseStorageImportPayload(input) {
   const payload = normalizePayload(input);
   return sanitizeStorageEntries(payload);
-}
-
-/**
- * @param {unknown} input
- * @returns {'localStorage' | 'sessionStorage' | null}
- */
-export function parseStorageAreaFromImportPayload(input) {
-  if (!input || typeof input !== 'object') {
-    return null;
-  }
-
-  const candidate = /** @type {{ storageArea?: unknown }} */ (input);
-  return isStorageArea(candidate.storageArea) ? candidate.storageArea : null;
 }
 
 /**
@@ -78,7 +63,8 @@ function sanitizeStorageEntries(entries) {
       return;
     }
 
-    const value = typeof candidate.value === 'string' ? candidate.value : String(candidate.value ?? '');
+    const value =
+      typeof candidate.value === 'string' ? candidate.value : String(candidate.value ?? '');
     deduped.set(candidate.key, value);
   });
 

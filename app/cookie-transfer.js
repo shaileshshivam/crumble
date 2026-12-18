@@ -1,6 +1,6 @@
 // @ts-check
 
-import { normalizePartitionKey, resolveHostOnly } from "./cookie-data.js";
+import { normalizePartitionKey, resolveHostOnly } from './cookie-data.js';
 
 /**
  * @typedef {{
@@ -48,7 +48,7 @@ export function mapCookiesForExport(cookies) {
       expirationDate: cookie.expirationDate,
       storeId: cookie.storeId,
       hostOnly: resolveHostOnly(cookie),
-      ...(partitionKey ? { partitionKey } : {}),
+      ...(partitionKey ? { partitionKey } : {})
     };
   });
 }
@@ -60,7 +60,7 @@ export function mapCookiesForExport(cookies) {
  */
 export function createCookieImportPlan(payload, nowMs = Date.now()) {
   if (!Array.isArray(payload)) {
-    throw new Error("Input must be a JSON array.");
+    throw new Error('Input must be a JSON array.');
   }
 
   /** @type {CookieImportDetails[]} */
@@ -68,7 +68,7 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
   let invalidCount = 0;
 
   payload.forEach((cookie) => {
-    if (!cookie || typeof cookie !== "object") {
+    if (!cookie || typeof cookie !== 'object') {
       invalidCount += 1;
       return;
     }
@@ -88,17 +88,16 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
      * }} */ (cookie);
 
     if (
-      typeof candidate.name !== "string" ||
-      typeof candidate.value !== "string" ||
-      typeof candidate.domain !== "string"
+      typeof candidate.name !== 'string' ||
+      typeof candidate.value !== 'string' ||
+      typeof candidate.domain !== 'string'
     ) {
       invalidCount += 1;
       return;
     }
 
     const expirationDate =
-      typeof candidate.expirationDate === "number" &&
-      candidate.expirationDate * 1000 > nowMs
+      typeof candidate.expirationDate === 'number' && candidate.expirationDate * 1000 > nowMs
         ? candidate.expirationDate
         : undefined;
     const partitionKey = normalizePartitionKey(candidate.partitionKey);
@@ -107,27 +106,21 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
       name: candidate.name,
       value: candidate.value,
       domain: candidate.domain,
-      path:
-        typeof candidate.path === "string" && candidate.path
-          ? candidate.path
-          : "/",
+      path: typeof candidate.path === 'string' && candidate.path ? candidate.path : '/',
       secure: Boolean(candidate.secure),
       httpOnly: Boolean(candidate.httpOnly),
       sameSite:
-        typeof candidate.sameSite === "string" && candidate.sameSite
-          ? candidate.sameSite
-          : "lax",
-      storeId:
-        typeof candidate.storeId === "string" ? candidate.storeId : undefined,
+        typeof candidate.sameSite === 'string' && candidate.sameSite ? candidate.sameSite : 'lax',
+      storeId: typeof candidate.storeId === 'string' ? candidate.storeId : undefined,
       expirationDate,
       hostOnly: resolveHostOnly(candidate),
-      ...(partitionKey ? { partitionKey } : {}),
+      ...(partitionKey ? { partitionKey } : {})
     });
   });
 
   return {
     total: payload.length,
     invalidCount,
-    validEntries,
+    validEntries
   };
 }

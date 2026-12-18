@@ -1,0 +1,178 @@
+import type { AppState } from '../state/app-state';
+import type { AppController } from '../state/controller';
+import { selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
+import { isCookiePinned } from '../../app/cookie-data.js';
+import { setThemeChoice, readThemeChoice } from './theme';
+
+export interface Command {
+  id: string;
+  label: string;
+  section: 'Actions' | 'Export' | 'Delete' | 'View' | 'Go to';
+  hint?: string;
+  /** Shown in the ⋯ menu as well as the palette. */
+  inMenu?: boolean;
+  danger?: boolean;
+  run(): void;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Every action available right now, in display order. */
+export function buildCommands(state: AppState, controller: AppController): Command[] {
+  const commands: Command[] = [];
+  const isCookies = state.scope === 'cookies';
+  const canEditStorage = !isCookies && state.storage.status === 'ready';
+
+  if (isCookies) {
+    const visible = selectVisibleCookies(state);
+    const sessions = visible.filter((cookie) => cookie.session || !cookie.expirationDate);
+    const unpinned = visible.filter((cookie) => !isCookiePinned(state.cookiePins, cookie));
+    const where = state.siteMode === 'all' ? '' : ` on ${state.tab.domain}`;
+
+    commands.push(
+      { id: 'add', label: 'Add cookie', section: 'Actions', hint: 'N', run: () => controller.open({ kind: 'cookie-editor', cookie: null }) },
+      { id: 'import', label: 'Import…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'import' }) },
+      { id: 'profiles', label: 'Profiles…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'profiles' }) },
+      {
+        id: 'export-file',
+        label: `Export ${plural(visible.length, 'cookie')} to file`,
+        section: 'Export',
+        inMenu: true,
+        run: () => void controller.exportCookies(visible, 'file')
+      },
+      {
+        id: 'export-clipboard',
+        label: `Copy ${plural(visible.length, 'cookie')} as JSON`,
+        section: 'Export',
+        inMenu: true,
+        run: () => void controller.exportCookies(visible, 'clipboard')
+      }
+    );
+    if (visible.length) {
+      commands.push({
+        id: 'delete-shown',
+        label: `Delete ${plural(visible.length, 'shown cookie')}…`,
+        section: 'Delete',
+        inMenu: true,
+        danger: true,
+        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(visible.length, 'cookie')}${where}?`, cookies: visible })
+      });
+    }
+    if (sessions.length && sessions.length !== visible.length) {
+      commands.push({
+        id: 'delete-session',
+        label: `Delete ${plural(sessions.length, 'session cookie')}…`,
+        section: 'Delete',
+        danger: true,
+        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(sessions.length, 'session cookie')}${where}?`, cookies: sessions })
+      });
+    }
+    if (unpinned.length && unpinned.length !== visible.length) {
+      commands.push({
+        id: 'delete-unpinned',
+        label: `Delete ${plural(unpinned.length, 'unpinned cookie')}…`,
+        section: 'Delete',
+        danger: true,
+        run: () => controller.open({ kind: 'confirm-delete', title: `Delete ${plural(unpinned.length, 'unpinned cookie')}${where}?`, cookies: unpinned })
+      });
+    }
+  } else {
+    const entries = selectVisibleStorage(state);
+    const area = state.scope as 'localStorage' | 'sessionStorage';
+    if (canEditStorage) {
+      commands.push(
+        { id: 'add', label: 'Add key', section: 'Actions', hint: 'N', run: () => controller.open({ kind: 'storage-editor', key: null }) },
+        { id: 'import', label: 'Import…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'import' }) },
+        { id: 'profiles', label: 'Profiles…', section: 'Actions', inMenu: true, run: () => controller.open({ kind: 'profiles' }) },
+        {
+          id: 'export-file',
+          label: `Export ${plural(entries.length, 'key')} to file`,
+          section: 'Export',
+          inMenu: true,
+          run: () => void controller.exportStorage(entries, 'file')
+        },
+        {
+          id: 'export-clipboard',
+          label: `Copy ${plural(entries.length, 'key')} as JSON`,
+          section: 'Export',
+          inMenu: true,
+          run: () => void controller.exportStorage(entries, 'clipboard')
+        }
+      );
+      if (entries.length) {
+        commands.push({
+          id: 'delete-shown',
+          label: `Delete ${plural(entries.length, 'shown key')}…`,
+          section: 'Delete',
+          inMenu: true,
+          danger: true,
+          run: () => controller.open({ kind: 'confirm-delete-storage', keys: entries.map((entry) => entry.key) })
+        });
+      }
+    }
+    commands.push({ id: 'refresh', label: `Reload ${area === 'localStorage' ? 'local' : 'session'} storage`, section: 'Actions', hint: 'R', run: () => void controller.loadStorage(area) });
+  }
+
+  if (state.undo[0]) {
+    commands.push({ id: 'undo', label: `Undo: ${state.undo[0].label}`, section: 'Actions', hint: '⌘Z', inMenu: true, run: () => void controller.undo() });
+  }
+
+  const theme = readThemeChoice();
+  commands.push(
+    { id: 'mask', label: state.settings.mask ? 'Show values' : 'Mask values', section: 'View', run: () => controller.setMask(!state.settings.mask) },
+    {
+      id: 'theme',
+      label: theme === 'system' ? 'Theme: follow system → light' : theme === 'light' ? 'Theme: light → dark' : 'Theme: dark → follow system',
+      section: 'View',
+      run: () => setThemeChoice(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system')
+    }
+  );
+  if (isCookies && state.tab.isWebPage) {
+    commands.push({
+      id: 'site-mode',
+      label: state.siteMode === 'all' ? `Show only ${state.tab.domain}` : 'Show all sites',
+      section: 'View',
+      run: () => controller.setSiteMode(state.siteMode === 'all' ? 'site' : 'all')
+    });
+  }
+  if (isCookies) {
+    (['pinned', 'session', 'issues', 'partitioned'] as const).forEach((filter) =>
+      commands.push({
+        id: `filter-${filter}`,
+        label: state.filter === filter ? 'Show all cookies' : `Show ${filter} cookies`,
+        section: 'View',
+        run: () => controller.setFilter(state.filter === filter ? 'all' : filter)
+      })
+    );
+  }
+  (
+    [
+      ['cookies', 'Cookies', '1'],
+      ['localStorage', 'Local storage', '2'],
+      ['sessionStorage', 'Session storage', '3']
+    ] as const
+  )
+    .filter(([scope]) => scope !== state.scope)
+    .forEach(([scope, label, key]) => commands.push({ id: `go-${scope}`, label, section: 'Go to', hint: key, run: () => controller.setScope(scope) }));
+
+  return commands;
+}
+
+/** Ranks commands by a fuzzy-ish match: word starts beat substrings. */
+export function filterCommands(commands: Command[], query: string): Command[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return commands;
+  const scored = commands
+    .map((command) => {
+      const label = command.label.toLowerCase();
+      const words = label.split(/[^a-z0-9]+/);
+      let score = -1;
+      if (label.startsWith(q)) score = 3;
+      else if (words.some((word) => word.startsWith(q))) score = 2;
+      else if (label.includes(q)) score = 1;
+      else if (q.split(/\s+/).every((part) => label.includes(part))) score = 0.5;
+      return { command, score };
+    })
+    .filter((item) => item.score >= 0);
+  return scored.sort((a, b) => b.score - a.score).map((item) => item.command);
+}

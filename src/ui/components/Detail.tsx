@@ -1,0 +1,294 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { formatSameSite, getCookiePartitionSite, isCookiePinned } from '../../../app/cookie-data.js';
+import { evaluateCookiePolicies } from '../../../app/policy-checks.js';
+import { CopyButton } from '../../components/value/CopyButton';
+import { CheckIcon, BackIcon, OkIcon, PinIcon, TrashIcon, WarnIcon } from '../../components/value/icons';
+import { ValueViewer } from '../../components/value/ValueViewer';
+import { copyText } from '../../lib/clipboard';
+import { selectSelectedCookie, selectSelectedStorageEntry, storagePinKey } from '../../state/selectors';
+import type { Cookie } from '../../services/cookies';
+import { useAppState, useController } from '../app-context';
+import {
+  byteSize,
+  cookieCopyFormats,
+  explainIssue,
+  formatBytes,
+  hostOf,
+  longDate,
+  maskValue,
+  relativeTime,
+  storageCopyFormats,
+  type CopyFormat
+} from '../format';
+
+function Sheet({ backLabel, onBack, actions, footer, children }: { backLabel: string; onBack(): void; actions?: ReactNode; footer: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Move focus into the sheet for keyboard and screen-reader users.
+    ref.current?.querySelector<HTMLElement>('.p-back')?.focus();
+  }, []);
+  return (
+    <section className="p-sheet p-enter" ref={ref} aria-label="Details">
+      <div className="p-sheet-top">
+        <button type="button" className="p-back" onClick={onBack}>
+          <BackIcon size={17} />
+          {backLabel}
+        </button>
+        <span className="p-spacer" />
+        {actions}
+      </div>
+      <div className="p-sheet-body">{children}</div>
+      <div className="p-sheet-foot">{footer}</div>
+    </section>
+  );
+}
+
+function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: string): void }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <div className="p-copy-as" role="group" aria-label="Copy as">
+      <span className="p-copy-as-label">Copy as</span>
+      {formats.map((format) => (
+        <button
+          key={format.label}
+          type="button"
+          className={`p-pill${copied === format.label ? ' is-copied' : ''}`}
+          onClick={async () => {
+            if (await copyText(format.text)) {
+              setCopied(format.label);
+              onCopied(`Copied as ${format.label}`);
+            }
+          }}
+        >
+          {copied === format.label ? <CheckIcon size={12} /> : null}
+          {format.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Prop({ label, value, copy, mono, onCopied }: { label: string; value: ReactNode; copy?: string | undefined; mono?: boolean; onCopied(label: string): void }) {
+  return (
+    <div className="p-prop">
+      <span className="p-prop-k">{label}</span>
+      <span className={`p-prop-v${mono ? ' is-mono' : ''}`}>{value}</span>
+      {copy ? <CopyButton size="sm" className="p-prop-copy" text={copy} label={`Copy ${label.toLowerCase()}`} onCopied={onCopied} /> : <span className="p-prop-copy-gap" />}
+    </div>
+  );
+}
+
+function ValueBlock({ name, value }: { name: string; value: string }) {
+  const mask = useAppState((s) => s.settings.mask);
+  const [reveal, setReveal] = useState(false);
+  if (mask && !reveal) {
+    return (
+      <div className="p-masked">
+        <span className="p-mono">{maskValue(value)}</span>
+        <button type="button" className="p-link-btn" onClick={() => setReveal(true)}>
+          Reveal
+        </button>
+      </div>
+    );
+  }
+  return <ValueViewer key={`${name}\u0000${value}`} name={name} raw={value} />;
+}
+
+export function CookieDetail() {
+  const controller = useController();
+  const cookie = useAppState(selectSelectedCookie);
+  const pins = useAppState((s) => s.cookiePins);
+  const [now] = useState(() => Date.now());
+  // Keep showing the last version if the site deletes it while it's open.
+  const [lastSeen, setLastSeen] = useState<Cookie | null>(cookie);
+  if (cookie && cookie !== lastSeen) setLastSeen(cookie);
+  const shown = cookie ?? lastSeen;
+  if (!shown) return null;
+
+  const onCopied = (label: string) => controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
+  const pinned = isCookiePinned(pins, shown);
+  const host = hostOf(shown);
+  const partition = getCookiePartitionSite(shown);
+  const issues = evaluateCookiePolicies(shown);
+  const expiresMs = shown.expirationDate ? shown.expirationDate * 1000 : null;
+  const gone = !cookie;
+
+  return (
+    <Sheet
+      backLabel="Cookies"
+      onBack={() => controller.select(null)}
+      actions={
+        <button
+          type="button"
+          className={`p-icon-btn${pinned ? ' is-on' : ''}`}
+          aria-pressed={pinned}
+          aria-label={pinned ? 'Unpin' : 'Pin to top'}
+          title={pinned ? 'Unpin' : 'Pin to top'}
+          disabled={gone}
+          onClick={() => controller.toggleCookiePin(shown)}
+        >
+          <PinIcon size={16} />
+        </button>
+      }
+      footer={
+        <>
+          <button type="button" className="p-btn is-primary is-grow" onClick={async () => (await copyText(shown.value)) && onCopied('Copied value')}>
+            Copy value
+          </button>
+          <button type="button" className="p-btn" disabled={gone} onClick={() => controller.open({ kind: 'cookie-editor', cookie: shown })}>
+            Edit
+          </button>
+          <button
+            type="button"
+            className="p-btn is-icon is-danger"
+            aria-label={`Delete ${shown.name}`}
+            title="Delete"
+            disabled={gone}
+            onClick={() => void controller.deleteCookies([shown])}
+          >
+            <TrashIcon size={15} />
+          </button>
+        </>
+      }
+    >
+      {gone ? (
+        <div className="p-banner is-warn" role="status">
+          <WarnIcon size={15} />
+          <span>This cookie was removed (by the site or another tab). You can still copy it.</span>
+        </div>
+      ) : null}
+      <div className="p-head">
+        <div className="p-head-row">
+          <h2 className="p-title">{shown.name}</h2>
+          <CopyButton text={shown.name} label="Copy name" onCopied={onCopied} />
+        </div>
+        <p className="p-subline">{partition ? `Set by ${host}, embedded on ${partition.replace(/^https?:\/\//, '')}` : `${host} · path ${shown.path}`}</p>
+        <div className="p-badges">
+          <span className="p-tag">{expiresMs ? `Expires ${relativeTime(expiresMs, now)}` : 'Session'}</span>
+          {shown.secure ? <span className="p-tag">Secure</span> : null}
+          {shown.httpOnly ? <span className="p-tag">HttpOnly</span> : null}
+          <span className="p-tag">{shown.hostOnly ? 'Host-only' : 'Subdomains'}</span>
+          {partition ? <span className="p-tag is-accent">Partitioned</span> : null}
+        </div>
+      </div>
+
+      <ValueBlock name={shown.name} value={shown.value} />
+      <CopyAs formats={cookieCopyFormats(shown)} onCopied={onCopied} />
+
+      {issues.length ? (
+        <div className="p-banner is-warn">
+          <WarnIcon size={15} />
+          <div>
+            <strong>{issues.length === 1 ? 'One suggestion.' : `${issues.length} suggestions.`}</strong>
+            <ul className="p-issues">
+              {issues.map((issue) => (
+                <li key={issue.code}>{explainIssue(issue.code)}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : (
+        <div className="p-banner is-good">
+          <OkIcon size={15} />
+          <span>
+            <strong>Looks healthy.</strong> {shown.httpOnly ? 'Secure, HttpOnly and SameSite are set.' : 'Secure and SameSite are set.'}
+          </span>
+        </div>
+      )}
+
+      <div className="p-props">
+        <Prop label="Domain" value={shown.domain} copy={shown.domain} mono onCopied={onCopied} />
+        <Prop label="Sent to" value={shown.hostOnly ? `${host} only` : `${host} and all subdomains`} onCopied={onCopied} />
+        <Prop label="Path" value={shown.path} copy={shown.path} mono onCopied={onCopied} />
+        <Prop
+          label="Expires"
+          value={expiresMs ? `${longDate(expiresMs)} · ${relativeTime(expiresMs, now)}` : 'When the browser closes'}
+          copy={expiresMs ? new Date(expiresMs).toISOString() : undefined}
+          onCopied={onCopied}
+        />
+        <Prop label="SameSite" value={formatSameSite(shown.sameSite)} onCopied={onCopied} />
+        <Prop label="Secure" value={shown.secure ? 'Yes, HTTPS only' : 'No'} onCopied={onCopied} />
+        <Prop label="HttpOnly" value={shown.httpOnly ? 'Yes, hidden from page scripts' : 'No, page scripts can read it'} onCopied={onCopied} />
+        {partition ? <Prop label="Partition" value={partition} copy={partition} mono onCopied={onCopied} /> : null}
+        <Prop label="Size" value={formatBytes(byteSize(shown.name + shown.value))} onCopied={onCopied} />
+        {shown.storeId && shown.storeId !== '0' ? <Prop label="Store" value={shown.storeId} onCopied={onCopied} /> : null}
+      </div>
+    </Sheet>
+  );
+}
+
+export function StorageDetail() {
+  const controller = useController();
+  const entry = useAppState(selectSelectedStorageEntry);
+  const storage = useAppState((s) => s.storage);
+  const pins = useAppState((s) => s.storagePins);
+  if (!entry || !storage.area) return null;
+  const area = storage.area;
+  const onCopied = (label: string) => controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
+  const pinned = Boolean(pins[storagePinKey(area, storage.origin, entry.key)]);
+
+  return (
+    <Sheet
+      backLabel={area === 'localStorage' ? 'Local storage' : 'Session storage'}
+      onBack={() => controller.select(null)}
+      actions={
+        <button
+          type="button"
+          className={`p-icon-btn${pinned ? ' is-on' : ''}`}
+          aria-pressed={pinned}
+          aria-label={pinned ? 'Unpin' : 'Pin to top'}
+          onClick={() => controller.toggleStoragePin(entry.key)}
+        >
+          <PinIcon size={16} />
+        </button>
+      }
+      footer={
+        <>
+          <button type="button" className="p-btn is-primary is-grow" onClick={async () => (await copyText(entry.value)) && onCopied('Copied value')}>
+            Copy value
+          </button>
+          <button type="button" className="p-btn" onClick={() => controller.open({ kind: 'storage-editor', key: entry.key })}>
+            Edit
+          </button>
+          <button
+            type="button"
+            className="p-btn is-icon is-danger"
+            aria-label={`Delete ${entry.key}`}
+            title="Delete"
+            onClick={() => void controller.removeStorageEntries([entry.key])}
+          >
+            <TrashIcon size={15} />
+          </button>
+        </>
+      }
+    >
+      <div className="p-head">
+        <div className="p-head-row">
+          <h2 className="p-title">{entry.key}</h2>
+          <CopyButton text={entry.key} label="Copy key" onCopied={onCopied} />
+        </div>
+        <p className="p-subline">
+          {area} · {storage.origin}
+        </p>
+      </div>
+      <ValueBlock name={entry.key} value={entry.value} />
+      <CopyAs formats={storageCopyFormats(area, entry.key, entry.value)} onCopied={onCopied} />
+      <div className="p-banner is-neutral">
+        <WarnIcon size={15} />
+        <span>
+          <strong>Readable by page scripts.</strong> Avoid storing secrets here.
+        </span>
+      </div>
+      <div className="p-props">
+        <Prop label="Area" value={area} onCopied={onCopied} />
+        <Prop label="Origin" value={storage.origin} copy={storage.origin} mono onCopied={onCopied} />
+        <Prop label="Size" value={formatBytes(byteSize(entry.key + entry.value))} onCopied={onCopied} />
+      </div>
+    </Sheet>
+  );
+}

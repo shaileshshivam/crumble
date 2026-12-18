@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countPolicyWarnings, evaluateCookiePolicies } from './policy-checks.js';
+import { evaluateCookiePolicies } from './policy-checks.js';
 
 function makeCookie(overrides = {}) {
   return /** @type {chrome.cookies.Cookie} */ ({
@@ -52,18 +52,4 @@ describe('policy-checks', () => {
     const warnings = evaluateCookiePolicies(makeCookie({ sameSite: 'unspecified' }));
     expect(warnings.map((warning) => warning.code)).toContain('samesite-missing');
   });
-
-  it('counts warnings across cookie list', () => {
-    const warningCount = countPolicyWarnings([
-      makeCookie(),
-      makeCookie({
-        secure: false,
-        httpOnly: false,
-        sameSite: 'no_restriction'
-      })
-    ]);
-
-    expect(warningCount).toBe(3);
-  });
 });
-

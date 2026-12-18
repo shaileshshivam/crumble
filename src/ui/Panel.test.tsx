@@ -1,0 +1,210 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStore } from '../core/store';
+import { createCookieService } from '../services/cookies';
+import { createPageStorageService } from '../services/page-storage';
+import { createPersistence } from '../services/persistence';
+import { createTabService } from '../services/tabs';
+import { createInitialState } from '../state/app-state';
+import { createAppController } from '../state/controller';
+import { createFakeCookies, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import { AppProvider } from './context';
+import { Panel } from './Panel';
+
+const b64url = (text: string) => Buffer.from(text).toString('base64url');
+const JWT = `${b64url('{"alg":"HS256","typ":"JWT"}')}.${b64url('{"sub":"user-7","plan":"pro"}')}.c2ln`;
+
+let clipboard: string[] = [];
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  clipboard = [];
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text: string) => void clipboard.push(text) }
+  });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function renderPanel() {
+  const fakeCookies = createFakeCookies([
+    makeCookie({ name: 'auth', domain: 'app.example.com', value: JWT, secure: true, httpOnly: true }),
+    makeCookie({ name: 'theme', domain: '.example.com', value: 'dark', expirationDate: 4_000_000_000, secure: true }),
+    makeCookie({ name: 'elsewhere', domain: 'other.com', value: '1' })
+  ]);
+  const fakeScripting = createFakeScripting({
+    0: { origin: 'https://app.example.com', local: [{ key: 'prefs', value: '{"dense":true}' }] }
+  });
+  const download = vi.fn(async () => true);
+  const store = createStore(createInitialState());
+  const controller = createAppController(store, {
+    cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
+    tabs: createTabService(createFakeTabs().api, undefined),
+    pageStorage: createPageStorageService(fakeScripting.api),
+    persistence: createPersistence(createMemoryArea(), createMemoryArea()),
+    download,
+    copy: async (text) => {
+      clipboard.push(text);
+      return true;
+    }
+  });
+  render(
+    <AppProvider store={store} controller={controller}>
+      <Panel />
+    </AppProvider>
+  );
+  await act(async () => {
+    await controller.start();
+  });
+  return { store, controller, fakeCookies, fakeScripting, download };
+}
+
+const rowNames = () => [...document.querySelectorAll('.p-row-name')].map((el) => el.textContent);
+const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+describe('panel', () => {
+  it('lists the site’s cookies with detected value types', async () => {
+    await renderPanel();
+    expect(rowNames()).toEqual(['auth', 'theme']);
+    expect(within(row('auth')).getByText('JWT')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /Cookies/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('opens a cookie, shows the decoded JWT, and copies in other formats', async () => {
+    await renderPanel();
+    fireEvent.click(row('auth'));
+    await screen.findByRole('tree', { name: 'auth JWT payload' });
+    expect(screen.getByText('"user-7"')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Header' }));
+    await waitFor(() => expect(clipboard).toContain(`Cookie: auth=${JWT}`));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy domain' }));
+    await waitFor(() => expect(clipboard).toContain('app.example.com'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Cookies/ }));
+    expect(screen.queryByRole('tree')).toBeNull();
+  });
+
+  it('edits a cookie and undoes the edit from the toast', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(row('theme'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const value = screen.getByLabelText('Value');
+    fireEvent.change(value, { target: { value: 'light' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    await waitFor(() => expect(fakeCookies.find('theme')[0]?.value).toBe('light'));
+    expect(fakeCookies.find('theme')[0]?.domain).toBe('.example.com');
+
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: /Undo/ }));
+    });
+    await waitFor(() => expect(fakeCookies.find('theme')[0]?.value).toBe('dark'));
+  });
+
+  it('validates a new cookie before saving it', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Add cookie' }));
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', { name: 'Add cookie' }));
+    });
+    expect(await screen.findByText('Enter a name.')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '__Host-x' } });
+    // Defaults on an https page already satisfy __Host-; turning Secure off breaks it.
+    fireEvent.click(screen.getByRole('checkbox', { name: /Secure/ }));
+    expect(await screen.findByText(/“__Host-” cookies need Secure/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Secure/ }));
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'v' } });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('form', { name: 'Add cookie' })).getByRole('button', { name: 'Add cookie' }));
+    });
+    await waitFor(() => expect(fakeCookies.find('__Host-x')[0]).toMatchObject({ hostOnly: true, secure: true, domain: 'app.example.com' }));
+  });
+
+  it('bulk-deletes through the menu with a confirmation', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete 2 shown cookies/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Delete 2 cookies on app.example.com/ });
+    expect(within(dialog).getByText('auth')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete 2' }));
+    });
+    await waitFor(() => expect(fakeCookies.list().map((c) => c.name)).toEqual(['elsewhere']));
+    expect(await screen.findByText('Deleted 2 cookies.')).toBeTruthy();
+  });
+
+  it('filters from the command palette', async () => {
+    await renderPanel();
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    const input = await screen.findByRole('combobox', { name: 'Command' });
+    fireEvent.change(input, { target: { value: 'session cookies' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(rowNames()).toEqual(['auth']));
+    expect(screen.getByRole('button', { name: /Session/, pressed: true })).toBeTruthy();
+  });
+
+  it('shows and edits local storage', async () => {
+    const { fakeScripting } = await renderPanel();
+    fireEvent.click(screen.getByRole('tab', { name: /Local/ }));
+    await waitFor(() => expect(rowNames()).toEqual(['prefs']));
+    expect(within(row('prefs')).getByText('JSON')).toBeTruthy();
+
+    fireEvent.click(row('prefs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '{"dense":false}' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    await waitFor(() => expect(fakeScripting.local()).toEqual({ prefs: '{"dense":false}' }));
+  });
+
+  it('updates live when the site sets a cookie', async () => {
+    const { fakeCookies } = await renderPanel();
+    act(() => fakeCookies.external(makeCookie({ name: 'fresh', domain: 'app.example.com', value: 'x' })));
+    await waitFor(() => expect(rowNames()).toContain('fresh'));
+    expect(document.querySelector('.p-row[data-id*="fresh"] .p-row-flash')).toBeTruthy();
+  });
+
+  it('masks values everywhere when masking is on', async () => {
+    await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Mask values' }));
+    expect(screen.queryByText('dark')).toBeNull();
+    fireEvent.click(row('theme'));
+    expect(screen.getByRole('button', { name: 'Reveal' })).toBeTruthy();
+  });
+
+  it('imports pasted cookies', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import…' }));
+    fireEvent.change(screen.getByLabelText('JSON to import'), {
+      target: { value: JSON.stringify([{ name: 'imported', value: '1', domain: 'app.example.com', path: '/' }]) }
+    });
+    expect(screen.getByText('1 cookies')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    });
+    await waitFor(() => expect(fakeCookies.find('imported')).toHaveLength(1));
+  });
+
+  it('supports keyboard navigation and copy from the list', async () => {
+    await renderPanel();
+    const search = screen.getByRole('searchbox', { name: 'Search' });
+    search.focus();
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row('auth'));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row('theme'));
+    fireEvent.keyDown(document.activeElement!, { key: 'c' });
+    await waitFor(() => expect(clipboard).toContain('dark'));
+  });
+});

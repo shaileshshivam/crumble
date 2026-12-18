@@ -68,14 +68,6 @@ export function canEditCurrentDomain(domain) {
 }
 
 /**
- * @param {string} domain
- * @returns {string}
- */
-export function suggestDomainForCookie(domain) {
-  return domain.startsWith('.') ? domain : `.${domain}`;
-}
-
-/**
  * Whether a cookie belongs to the page's host, using the browser's own rules:
  *
  * - host-only cookies (no leading dot / `hostOnly: true`) match the exact host

@@ -1,0 +1,71 @@
+import { createStore } from '../core/store';
+import { copyText } from '../lib/clipboard';
+import { createCookieService } from '../services/cookies';
+import { createPageStorageService, type ScriptingApi } from '../services/page-storage';
+import { createPersistence, migrateLegacy } from '../services/persistence';
+import { createStoreIdResolver, createTabService } from '../services/tabs';
+import { createInitialState } from '../state/app-state';
+import { createAppController, type Services } from '../state/controller';
+
+/**
+ * Saves JSON through chrome.downloads (Save As). Resolves true once the
+ * file is written, false if the user cancels the dialog.
+ */
+export async function downloadJson(filename: string, data: unknown): Promise<boolean> {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  try {
+    if (!chrome.downloads?.download) {
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      return true;
+    }
+    const id = await chrome.downloads.download({ url, filename, saveAs: true });
+    return await new Promise<boolean>((resolve) => {
+      const timeout = setTimeout(() => finish(true), 120_000);
+      function finish(result: boolean) {
+        clearTimeout(timeout);
+        chrome.downloads.onChanged.removeListener(onChanged);
+        resolve(result);
+      }
+      function onChanged(delta: chrome.downloads.DownloadDelta) {
+        if (delta.id !== id || !delta.state) return;
+        if (delta.state.current === 'complete') finish(true);
+        if (delta.state.current === 'interrupted') finish(false);
+      }
+      chrome.downloads.onChanged.addListener(onChanged);
+    });
+  } catch (error) {
+    // Closing the Save As dialog rejects in some Chrome versions.
+    if (error instanceof Error && /cancel/i.test(error.message)) return false;
+    throw error;
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
+export function createChromeServices(): Services {
+  const cookies = createCookieService(chrome.cookies);
+  return {
+    cookies,
+    tabs: createTabService(chrome.tabs, chrome.windows, createStoreIdResolver(() => chrome.cookies.getAllCookieStores())),
+    pageStorage: createPageStorageService(chrome.scripting as unknown as ScriptingApi),
+    persistence: createPersistence(chrome.storage.local, chrome.storage.session ?? null),
+    download: downloadJson,
+    copy: copyText
+  };
+}
+
+/** Builds the store and controller, migrating old data first. */
+export async function createApp(services: Services = createChromeServices()) {
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    await migrateLegacy(localStorage, chrome.storage.local, chrome.storage.session ?? null).catch((error) => {
+      console.warn('Crumble: could not migrate saved data.', error);
+    });
+  }
+  const store = createStore(createInitialState());
+  const controller = createAppController(store, services);
+  return { store, controller };
+}

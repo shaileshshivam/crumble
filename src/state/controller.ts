@@ -16,7 +16,7 @@ import { applyCookieChanges, type Cookie, type CookieRecord, type CookieService 
 import type { PageStorageService, StorageArea, StorageEntry } from '../services/page-storage';
 import { MAX_UNDO, type Persistence, type ProfileRecord, type UndoEntry } from '../services/persistence';
 import type { TabService } from '../services/tabs';
-import type { AppState, CookieFilter, Notice, Scope, SiteMode } from './app-state';
+import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
 import { selectScopedCookies, storagePinKey } from './selectors';
 
 export interface Services {
@@ -170,6 +170,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
   const setSearch = (search: string) => set({ search });
   const setFilter = (filter: CookieFilter) => set({ filter });
   const select = (selectedId: string | null) => set({ selectedId });
+  const open = (overlay: Overlay) => set({ overlay });
+  const close = () => set({ overlay: null });
 
   // ── undo ───────────────────────────────────────────────────
 
@@ -588,6 +590,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     setSearch,
     setFilter,
     select,
+    open,
+    close,
     notify,
     dismissNotice,
     undo,

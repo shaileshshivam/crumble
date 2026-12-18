@@ -14,6 +14,8 @@ describe('file-export', () => {
     expect(buildExportFilename('profile', 'QA / staging: admin', now)).toBe(
       'crumble-profile-QA_staging_admin-2026-12-18T10-30-00.json'
     );
-    expect(buildExportFilename('cookies', '', now)).toBe('crumble-cookies-2026-12-18T10-30-00.json');
+    expect(buildExportFilename('cookies', '', now)).toBe(
+      'crumble-cookies-2026-12-18T10-30-00.json'
+    );
   });
 });

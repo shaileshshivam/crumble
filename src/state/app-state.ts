@@ -16,6 +16,17 @@ export interface Notice {
   undoId?: string;
 }
 
+/** The sheet or dialog on top of the list, if any. */
+export type Overlay =
+  | { kind: 'cookie-editor'; cookie: Cookie | null }
+  | { kind: 'storage-editor'; key: string | null }
+  | { kind: 'confirm-delete'; title: string; cookies: Cookie[] }
+  | { kind: 'confirm-delete-storage'; keys: string[] }
+  | { kind: 'import' }
+  | { kind: 'profiles' }
+  | { kind: 'palette' }
+  | { kind: 'menu' };
+
 export interface StorageState {
   area: StorageArea | null;
   origin: string;
@@ -52,6 +63,7 @@ export interface AppState {
   undo: UndoEntry[];
 
   notice: Notice | null;
+  overlay: Overlay | null;
 }
 
 export const EMPTY_TAB: ActiveTab = {
@@ -83,6 +95,7 @@ export function createInitialState(): AppState {
     profiles: [],
     settings: { mask: false },
     undo: [],
-    notice: null
+    notice: null,
+    overlay: null
   };
 }

@@ -158,4 +158,3 @@ function normalizeV1Profile(legacyProfileInput) {
       : []
   });
 }
-

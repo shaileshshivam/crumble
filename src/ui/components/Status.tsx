@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import { CheckIcon, LockIcon, WarnIcon } from '../../components/value/icons';
+import { useAppState, useController } from '../app-context';
+
+const NOTICE_MS = { success: 2200, info: 3000, error: 6000, undo: 6000 };
+
+/** One toast at a time: confirmations, errors, and Undo. */
+export function Toast() {
+  const controller = useController();
+  const notice = useAppState((s) => s.notice);
+  const [hovered, setHovered] = useState(false);
+
+  useEffect(() => {
+    if (!notice || hovered) return;
+    const ms = notice.undoId ? NOTICE_MS.undo : NOTICE_MS[notice.tone];
+    const timer = setTimeout(() => controller.dismissNotice(notice.id), ms);
+    return () => clearTimeout(timer);
+  }, [notice, hovered, controller]);
+
+  return (
+    <div className="p-toast-region" aria-live="polite" aria-atomic="true">
+      {notice ? (
+        <div
+          key={notice.id}
+          className={`p-toast p-enter is-${notice.tone}${notice.undoId ? ' has-action' : ''}`}
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+        >
+          {notice.tone === 'success' && !notice.undoId ? <CheckIcon size={13} className="p-toast-check" /> : null}
+          {notice.tone === 'error' ? <WarnIcon size={14} /> : null}
+          <span className="p-toast-text">{notice.text}</span>
+          {notice.undoId ? (
+            <button type="button" className="p-toast-btn" onClick={() => void controller.undo(notice.undoId)}>
+              Undo <span className="p-toast-kbd">⌘Z</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function EmptyState({ title, text, action }: { title: string; text: string; action?: { label: string; run(): void } | undefined }) {
+  return (
+    <div className="p-empty">
+      <p className="p-empty-title">{title}</p>
+      <p className="p-empty-text">{text}</p>
+      {action ? (
+        <button type="button" className="p-btn" onClick={action.run}>
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+export function ListSkeleton() {
+  return (
+    <div className="p-skeleton" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="p-skel-row">
+          <span className="p-skel-icon" />
+          <span className="p-skel-lines">
+            <span style={{ width: `${40 + ((i * 17) % 35)}%` }} />
+            <span style={{ width: `${60 + ((i * 11) % 30)}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function ErrorState({ text, onRetry, onGrant }: { text: string; onRetry?: () => void; onGrant?: (() => void) | undefined }) {
+  return (
+    <div className="p-empty">
+      <span className="p-empty-icon">{onGrant ? <LockIcon size={20} /> : <WarnIcon size={20} />}</span>
+      <p className="p-empty-text">{text}</p>
+      <div className="p-empty-actions">
+        {onGrant ? (
+          <button type="button" className="p-btn is-primary" onClick={onGrant}>
+            Grant access
+          </button>
+        ) : null}
+        {onRetry ? (
+          <button type="button" className="p-btn" onClick={onRetry}>
+            Try again
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function FrameNote() {
+  const frames = useAppState((s) => s.storage.frames);
+  const controller = useController();
+  if (!frames.length) return null;
+  return (
+    <details className="p-frames">
+      <summary>
+        {frames.length} embedded frame{frames.length === 1 ? '' : 's'} with storage
+      </summary>
+      <ul>
+        {frames.map((frame) => (
+          <li key={frame.frameId}>
+            <span className="p-mono">{frame.origin === 'null' ? 'sandboxed frame' : frame.origin}</span>
+            <span className="p-faint">{frame.error ? 'not accessible' : `${frame.entries.length} keys`}</span>
+            {!frame.error ? (
+              <button
+                type="button"
+                className="p-link-btn"
+                onClick={() => controller.copy(JSON.stringify(frame.entries, null, 2), `${frame.entries.length} keys from ${frame.origin}`)}
+              >
+                Copy
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

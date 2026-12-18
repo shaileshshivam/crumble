@@ -46,7 +46,10 @@ describe('cookie-transfer', () => {
         sameSite: 'no_restriction',
         session: true,
         storeId: '0',
-        partitionKey: { topLevelSite: 'https://site.test', hasCrossSiteAncestor: false }
+        partitionKey: {
+          topLevelSite: 'https://site.test',
+          hasCrossSiteAncestor: false
+        }
       }
     ]);
 
@@ -132,11 +135,23 @@ describe('cookie-transfer', () => {
 
   it('keeps a valid partition key and drops a malformed one on import', () => {
     const plan = createCookieImportPlan([
-      { name: 'a', value: '1', domain: 'w.test', partitionKey: { topLevelSite: 'https://s.test' } },
-      { name: 'b', value: '1', domain: 'w.test', partitionKey: { topLevelSite: 42 } }
+      {
+        name: 'a',
+        value: '1',
+        domain: 'w.test',
+        partitionKey: { topLevelSite: 'https://s.test' }
+      },
+      {
+        name: 'b',
+        value: '1',
+        domain: 'w.test',
+        partitionKey: { topLevelSite: 42 }
+      }
     ]);
 
-    expect(plan.validEntries[0].partitionKey).toEqual({ topLevelSite: 'https://s.test' });
+    expect(plan.validEntries[0].partitionKey).toEqual({
+      topLevelSite: 'https://s.test'
+    });
     expect('partitionKey' in plan.validEntries[1]).toBe(false);
   });
 });

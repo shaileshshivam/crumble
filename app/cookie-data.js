@@ -1,7 +1,5 @@
 // @ts-check
 
-import { isCookieInCurrentDomain } from './domain-context.js';
-
 /**
  * Legacy pin key (`domain:name`). Kept only so pins saved by older versions
  * still resolve; new pins use {@link getCookieIdentityKey}.
@@ -115,7 +113,9 @@ export function unpinCookie(pinnedCookies, cookie) {
  */
 export function resolveHostOnly(cookie) {
   if (typeof cookie.hostOnly === 'boolean') return cookie.hostOnly;
-  return typeof cookie.domain === 'string' && cookie.domain !== '' && !cookie.domain.startsWith('.');
+  return (
+    typeof cookie.domain === 'string' && cookie.domain !== '' && !cookie.domain.startsWith('.')
+  );
 }
 
 /**
@@ -124,7 +124,9 @@ export function resolveHostOnly(cookie) {
  */
 export function normalizePartitionKey(value) {
   if (!value || typeof value !== 'object') return undefined;
-  const candidate = /** @type {{ topLevelSite?: unknown; hasCrossSiteAncestor?: unknown }} */ (value);
+  const candidate = /** @type {{ topLevelSite?: unknown; hasCrossSiteAncestor?: unknown }} */ (
+    value
+  );
   if (typeof candidate.topLevelSite !== 'string' || !candidate.topLevelSite) return undefined;
   /** @type {CookiePartitionKey} */
   const key = { topLevelSite: candidate.topLevelSite };
@@ -243,44 +245,6 @@ export function formatSameSite(sameSite) {
 }
 
 /**
- * @param {chrome.cookies.Cookie[]} cookies
- * @param {Record<string, boolean>} pinnedCookies
- * @returns {chrome.cookies.Cookie[]}
- */
-export function sortCookiesByPinned(cookies, pinnedCookies) {
-  return [...cookies].sort((a, b) => {
-    const aIsPinned = isCookiePinned(pinnedCookies, a);
-    const bIsPinned = isCookiePinned(pinnedCookies, b);
-
-    if (aIsPinned && !bIsPinned) return -1;
-    if (!aIsPinned && bIsPinned) return 1;
-
-    const domainA = a.domain || '';
-    const domainB = b.domain || '';
-    const domainCompare = domainA.localeCompare(domainB);
-    if (domainCompare !== 0) return domainCompare;
-
-    return a.name.localeCompare(b.name);
-  });
-}
-
-/**
- * @param {chrome.cookies.Cookie[]} cookies
- * @returns {Record<string, chrome.cookies.Cookie[]>}
- */
-export function groupCookiesByDomain(cookies) {
-  return cookies.reduce((acc, cookie) => {
-    const domain = cookie.domain || 'Unknown Domain';
-    if (!acc[domain]) {
-      acc[domain] = [];
-    }
-
-    acc[domain].push(cookie);
-    return acc;
-  }, /** @type {Record<string, chrome.cookies.Cookie[]>} */ ({}));
-}
-
-/**
  * @param {{domain: string; path?: string | undefined; secure?: boolean | undefined}} cookie
  * @returns {string}
  */
@@ -291,58 +255,14 @@ export function deriveCookieUrl(cookie) {
 
   const scheme = cookie.secure ? 'https://' : 'http://';
   const cleanDomain = cookie.domain.startsWith('.') ? cookie.domain.substring(1) : cookie.domain;
-  const cleanPath = cookie.path && cookie.path.startsWith('/') ? cookie.path : `/${cookie.path || ''}`;
+  const cleanPath =
+    cookie.path && cookie.path.startsWith('/') ? cookie.path : `/${cookie.path || ''}`;
 
   if (cleanDomain.includes('://')) {
     throw new Error(`Invalid domain format for URL derivation: ${cookie.domain}`);
   }
 
   return `${scheme}${cleanDomain}${cleanPath}`;
-}
-
-/**
- * @param {string} dateString
- * @returns {number | null | 'invalid'}
- */
-export function parseDateToUnixSeconds(dateString) {
-  if (!dateString) {
-    return null;
-  }
-
-  try {
-    const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) {
-      return 'invalid';
-    }
-
-    return Math.floor(date.getTime() / 1000);
-  } catch {
-    return 'invalid';
-  }
-}
-
-/**
- * @param {{
- *  cookies: chrome.cookies.Cookie[];
- *  activeTab: 'current' | 'all';
- *  currentDomain: string;
- *  searchTerm: string;
- * }} params
- * @returns {chrome.cookies.Cookie[]}
- */
-export function filterCookiesForActiveView({ cookies, activeTab, currentDomain, searchTerm }) {
-  const normalizedSearch = searchTerm.toLowerCase().trim();
-
-  const scoped =
-    activeTab === 'current'
-      ? cookies.filter((cookie) => isCookieInCurrentDomain(cookie, currentDomain))
-      : [...cookies];
-
-  if (normalizedSearch === '') {
-    return scoped;
-  }
-
-  return scoped.filter((cookie) => cookieMatchesSearch(cookie, normalizedSearch));
 }
 
 /**

@@ -1,0 +1,207 @@
+import { useEffect, useRef } from 'react';
+import { PlusIcon } from '../components/value/icons';
+import { selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
+import { useAppState, useAppStore, useController } from './app-context';
+import { CookieDetail, StorageDetail } from './components/Detail';
+import { ConfirmDelete, ConfirmDeleteStorage, ImportDialog } from './components/Dialogs';
+import { CookieEditor, StorageEditor } from './components/Editors';
+import { FilterChips, ScopeTabs, SearchField, SiteBar, TopBar } from './components/Header';
+import { CookieList, StorageList } from './components/Lists';
+import { CommandPalette } from './components/Menu';
+import { ProfilesDialog } from './components/Profiles';
+import { EmptyState, ErrorState, FrameNote, ListSkeleton, Toast } from './components/Status';
+import './panel.css';
+
+function isTyping(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  return Boolean(element && (element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)));
+}
+
+function CookieBody() {
+  const controller = useController();
+  const status = useAppState((s) => s.cookiesStatus);
+  const error = useAppState((s) => s.cookiesError);
+  const visible = useAppState((s) => selectVisibleCookies(s).length);
+  const total = useAppState((s) => s.cookies.length);
+  const filtered = useAppState((s) => s.search !== '' || s.filter !== 'all');
+  const tab = useAppState((s) => s.tab);
+  const siteMode = useAppState((s) => s.siteMode);
+
+  if (status === 'loading' || status === 'idle') return <ListSkeleton />;
+  if (status === 'error') return <ErrorState text={error ?? 'Cookies could not be read.'} onRetry={() => void controller.refreshCookies()} />;
+  if (visible > 0) return <CookieList />;
+  if (filtered) {
+    return (
+      <EmptyState
+        title="Nothing matches"
+        text="Try another search or clear the filters."
+        action={{
+          label: 'Clear filters',
+          run: () => {
+            controller.setSearch('');
+            controller.setFilter('all');
+          }
+        }}
+      />
+    );
+  }
+  if (!tab.isWebPage && siteMode === 'site') {
+    return (
+      <EmptyState
+        title="Not a website"
+        text={`Browser pages don’t have cookies. ${total ? `There are ${total} cookies on other sites.` : ''}`}
+        action={total ? { label: 'Show all sites', run: () => controller.setSiteMode('all') } : undefined}
+      />
+    );
+  }
+  return (
+    <EmptyState
+      title="No cookies yet"
+      text={siteMode === 'all' ? 'The browser has no cookies Crumble can see.' : `${tab.domain} hasn’t set any cookies.`}
+      action={{ label: 'Add cookie', run: () => controller.open({ kind: 'cookie-editor', cookie: null }) }}
+    />
+  );
+}
+
+function StorageBody() {
+  const controller = useController();
+  const storage = useAppState((s) => s.storage);
+  const visible = useAppState((s) => selectVisibleStorage(s).length);
+  const search = useAppState((s) => s.search);
+
+  if (storage.status === 'loading' || storage.status === 'idle') return <ListSkeleton />;
+  if (storage.status === 'error') {
+    return <ErrorState text={storage.error ?? 'Storage could not be read.'} onRetry={() => storage.area && void controller.loadStorage(storage.area)} />;
+  }
+  return (
+    <>
+      <FrameNote />
+      {visible > 0 ? (
+        <StorageList />
+      ) : search ? (
+        <EmptyState title="Nothing matches" text="Try another search." action={{ label: 'Clear search', run: () => controller.setSearch('') }} />
+      ) : (
+        <EmptyState
+          title="Empty"
+          text={`This page has nothing in ${storage.area === 'sessionStorage' ? 'session' : 'local'} storage.`}
+          action={{ label: 'Add key', run: () => controller.open({ kind: 'storage-editor', key: null }) }}
+        />
+      )}
+    </>
+  );
+}
+
+function Overlays() {
+  const overlay = useAppState((s) => s.overlay);
+  switch (overlay?.kind) {
+    case 'cookie-editor':
+      return <CookieEditor cookie={overlay.cookie} />;
+    case 'storage-editor':
+      return <StorageEditor entryKey={overlay.key} />;
+    case 'confirm-delete':
+      return <ConfirmDelete title={overlay.title} cookies={overlay.cookies} />;
+    case 'confirm-delete-storage':
+      return <ConfirmDeleteStorage keys={overlay.keys} />;
+    case 'import':
+      return <ImportDialog />;
+    case 'profiles':
+      return <ProfilesDialog />;
+    case 'palette':
+      return <CommandPalette />;
+    default:
+      return null;
+  }
+}
+
+export function Panel() {
+  const controller = useController();
+  const store = useAppStore();
+  const scope = useAppState((s) => s.scope);
+  const selected = useAppState((s) => s.selectedId);
+  const ready = useAppState((s) => s.ready);
+  const storageReady = useAppState((s) => s.storage.status === 'ready');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const lastSelected = useRef<string | null>(null);
+
+  // Return focus to the row that opened the detail sheet.
+  useEffect(() => {
+    if (selected) {
+      lastSelected.current = selected;
+      return;
+    }
+    const id = lastSelected.current;
+    if (!id) return;
+    lastSelected.current = null;
+    const row = [...document.querySelectorAll<HTMLElement>('.p-row')].find((element) => element.dataset.id === id);
+    row?.querySelector<HTMLElement>('.p-row-main')?.focus();
+  }, [selected]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const state = store.getState();
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (state.overlay?.kind === 'palette') controller.close();
+        else controller.open({ kind: 'palette' });
+        return;
+      }
+      if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey && !isTyping(event.target) && state.undo.length) {
+        event.preventDefault();
+        void controller.undo();
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (state.overlay) controller.close();
+        else if (state.selectedId) controller.select(null);
+        return;
+      }
+      if (mod || event.altKey || isTyping(event.target) || state.overlay) return;
+      if (event.key === '/') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === 'n' || event.key === 'N') {
+        event.preventDefault();
+        if (state.scope === 'cookies') controller.open({ kind: 'cookie-editor', cookie: null });
+        else if (state.storage.status === 'ready') controller.open({ kind: 'storage-editor', key: null });
+      } else if (event.key === 'r' || event.key === 'R') {
+        if (state.scope === 'cookies') void controller.refreshCookies();
+        else void controller.loadStorage(state.scope);
+      } else if (event.key === '1' || event.key === '2' || event.key === '3') {
+        controller.setScope((['cookies', 'localStorage', 'sessionStorage'] as const)[Number(event.key) - 1]!);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [controller, store]);
+
+  const canAdd = scope === 'cookies' || storageReady;
+
+  return (
+    <div className="p-root" data-ready={ready}>
+      <TopBar />
+      <SearchField inputRef={searchRef} />
+      <ScopeTabs />
+      <SiteBar />
+      {scope === 'cookies' ? <FilterChips /> : <div className="p-chips-gap" />}
+      <main className="p-scroll">{scope === 'cookies' ? <CookieBody /> : <StorageBody />}</main>
+      <footer className="p-bottom">
+        <span className="p-keys" aria-hidden="true">
+          <kbd>↑↓</kbd>move <kbd>↵</kbd>open <kbd>C</kbd>copy <kbd>/</kbd>search
+        </span>
+        <button
+          type="button"
+          className="p-btn is-primary"
+          disabled={!canAdd}
+          onClick={() => controller.open(scope === 'cookies' ? { kind: 'cookie-editor', cookie: null } : { kind: 'storage-editor', key: null })}
+        >
+          <PlusIcon size={14} />
+          {scope === 'cookies' ? 'Add cookie' : 'Add key'}
+        </button>
+      </footer>
+      {selected ? scope === 'cookies' ? <CookieDetail /> : <StorageDetail /> : null}
+      <Overlays />
+      <Toast />
+    </div>
+  );
+}

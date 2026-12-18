@@ -42,11 +42,3 @@ export function evaluateCookiePolicies(cookie) {
 
   return warnings;
 }
-
-/**
- * @param {chrome.cookies.Cookie[]} cookies
- */
-export function countPolicyWarnings(cookies) {
-  return cookies.reduce((count, cookie) => count + evaluateCookiePolicies(cookie).length, 0);
-}
-

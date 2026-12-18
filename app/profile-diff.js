@@ -29,9 +29,13 @@ export function diffProfileState(profileState, currentState) {
     added:
       cookieDiff.added.length + localStorageDiff.added.length + sessionStorageDiff.added.length,
     removed:
-      cookieDiff.removed.length + localStorageDiff.removed.length + sessionStorageDiff.removed.length,
+      cookieDiff.removed.length +
+      localStorageDiff.removed.length +
+      sessionStorageDiff.removed.length,
     changed:
-      cookieDiff.changed.length + localStorageDiff.changed.length + sessionStorageDiff.changed.length
+      cookieDiff.changed.length +
+      localStorageDiff.changed.length +
+      sessionStorageDiff.changed.length
   };
 
   return {
@@ -156,4 +160,3 @@ function cookieComparableValue(cookie) {
     expirationDate: typeof cookie.expirationDate === 'number' ? cookie.expirationDate : null
   });
 }
-

@@ -3,13 +3,14 @@ import {
   canEditCurrentDomain,
   isCookieInCurrentDomain,
   parseCurrentDomainContext,
-  parseDomainLabelFromUrl,
-  suggestDomainForCookie
+  parseDomainLabelFromUrl
 } from './domain-context.js';
 
 describe('domain-context', () => {
   it('parses a regular HTTPS tab domain', () => {
-    const context = parseCurrentDomainContext({ url: 'https://sub.example.com/path?q=1' });
+    const context = parseCurrentDomainContext({
+      url: 'https://sub.example.com/path?q=1'
+    });
     expect(context).toEqual({
       domain: 'sub.example.com',
       tabUrl: 'https://sub.example.com/path?q=1'
@@ -23,8 +24,14 @@ describe('domain-context', () => {
   });
 
   it('detects empty or unavailable tabs', () => {
-    expect(parseCurrentDomainContext(null)).toEqual({ domain: 'N/A', tabUrl: '' });
-    expect(parseCurrentDomainContext({})).toEqual({ domain: 'Empty Tab', tabUrl: '' });
+    expect(parseCurrentDomainContext(null)).toEqual({
+      domain: 'N/A',
+      tabUrl: ''
+    });
+    expect(parseCurrentDomainContext({})).toEqual({
+      domain: 'Empty Tab',
+      tabUrl: ''
+    });
   });
 
   it('enforces editable domain labels', () => {
@@ -38,11 +45,6 @@ describe('domain-context', () => {
     expect(isCookieInCurrentDomain(cookie, 'example.com')).toBe(true);
     expect(isCookieInCurrentDomain(cookie, 'api.example.com')).toBe(true);
     expect(isCookieInCurrentDomain(cookie, 'malicious-example.com')).toBe(false);
-  });
-
-  it('suggests leading-dot cookie domain', () => {
-    expect(suggestDomainForCookie('example.com')).toBe('.example.com');
-    expect(suggestDomainForCookie('.example.com')).toBe('.example.com');
   });
 });
 

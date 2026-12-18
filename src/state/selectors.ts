@@ -1,4 +1,4 @@
-import { getCookieIdentityKey, isCookiePinned, sortCookiesByPinned, cookieMatchesSearch } from '../../app/cookie-data.js';
+import { getCookieIdentityKey, isCookiePinned, cookieMatchesSearch } from '../../app/cookie-data.js';
 import { isCookieInCurrentDomain } from '../../app/domain-context.js';
 import { evaluateCookiePolicies } from '../../app/policy-checks.js';
 import { createSelector } from '../core/store';
@@ -38,15 +38,28 @@ function matchesFilter(cookie: Cookie, filter: CookieFilter, pins: Record<string
   }
 }
 
-/** The list the user sees: scope → search → filter → pinned first. */
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/**
+ * The list the user sees: scope → search → filter, pinned first. One site
+ * sorts by name; all sites groups by host (ignoring the leading dot).
+ */
 export const selectVisibleCookies = createSelector(
-  (s: AppState) => [selectScopedCookies(s), s.search, s.filter, s.cookiePins] as const,
-  (cookies, search, filter, pins): Cookie[] => {
+  (s: AppState) => [selectScopedCookies(s), s.search, s.filter, s.cookiePins, s.siteMode] as const,
+  (cookies, search, filter, pins, siteMode): Cookie[] => {
     const term = search.trim().toLowerCase();
     const filtered = cookies.filter(
       (cookie) => (term === '' || cookieMatchesSearch(cookie, term)) && matchesFilter(cookie, filter, pins)
     );
-    return sortCookiesByPinned(filtered, pins);
+    const pinned = new Map(filtered.map((cookie) => [cookie, isCookiePinned(pins, cookie)]));
+    const host = (cookie: Cookie) => cookie.domain.replace(/^\./, '');
+    return filtered.sort(
+      (a, b) =>
+        Number(pinned.get(b)) - Number(pinned.get(a)) ||
+        (siteMode === 'all' ? collator.compare(host(a), host(b)) : 0) ||
+        collator.compare(a.name, b.name) ||
+        collator.compare(a.domain, b.domain)
+    );
   }
 );
 

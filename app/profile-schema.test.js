@@ -72,4 +72,3 @@ describe('profile-schema', () => {
     ).toThrow('Unsupported profile payload format or version.');
   });
 });
-
