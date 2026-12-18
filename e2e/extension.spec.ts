@@ -569,4 +569,26 @@ test.describe('with site access', () => {
     ) as Record<string, unknown>;
     expect(body).toMatchObject({ ...claims, role: 'admin' });
   });
+
+  test('settings persist across panels and change behaviour', async ({ openPanel }) => {
+    let panel = await openPanel();
+    await panel.getByRole('button', { name: 'More actions' }).click();
+    await panel.getByRole('menuitem', { name: 'Settings…' }).click();
+    const sheet = panel.getByRole('region', { name: 'Settings' });
+    await sheet
+      .getByRole('radiogroup', { name: 'Density' })
+      .getByRole('radio', { name: 'Compact' })
+      .click();
+    await sheet.getByRole('switch', { name: 'Offer to reload the page' }).click();
+    await panel.close();
+
+    panel = await openPanel();
+    await expect(panel.locator('.p-root')).toHaveAttribute('data-density', 'compact');
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Value' }).fill('again');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await expect(panel.getByText('Saved “plain”.')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Reload page' })).toHaveCount(0);
+  });
 });

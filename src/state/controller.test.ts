@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '../services/persistence';
 import { describe, expect, it, vi } from 'vitest';
 import { getCookieIdentityKey } from '../../app/cookie-data.js';
 import { createStore } from '../core/store';
@@ -219,11 +220,7 @@ describe('app controller', () => {
     controller.toggleCookiePin(fakeCookies.find('pref')[0]!);
     controller.setMask(true);
     await vi.waitFor(() =>
-      expect(local.data['crumble.settings']).toEqual({
-        mask: true,
-        groupBySite: true,
-        siteSort: 'name'
-      })
+      expect(local.data['crumble.settings']).toEqual({ ...DEFAULT_SETTINGS, mask: true })
     );
     expect(Object.keys(local.data['crumble.pins.cookies'] as object)).toHaveLength(1);
   });
@@ -592,5 +589,24 @@ describe('reset presets', () => {
     await controller.runReset(plan!);
     expect(fakeCookies.find('sid')).toEqual([]);
     expect(fakeCookies.find('pref')).toHaveLength(1);
+  });
+});
+
+describe('settings', () => {
+  it('reload prompt off drops the Reload page offer; Activity size trims', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    await controller.saveCookie({ ...sid!, value: 'x' }, sid!);
+    expect(store.getState().notice?.reload).toBe(true);
+    controller.updateSettings({ reloadPrompt: false });
+    await controller.saveCookie({ ...sid!, value: 'y' }, { ...sid!, value: 'x' });
+    expect(store.getState().notice?.reload).toBeUndefined();
+
+    for (let i = 0; i < 120; i += 1) {
+      fakeCookies.external({ ...sid!, value: `v${i}` });
+    }
+    await vi.waitFor(() => expect(store.getState().timeline.length).toBeGreaterThan(100));
+    controller.updateSettings({ timelineSize: 100 });
+    expect(store.getState().timeline).toHaveLength(100);
   });
 });

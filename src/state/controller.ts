@@ -168,7 +168,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
         text,
         tone,
         ...(options.undoId ? { undoId: options.undoId } : {}),
-        ...(options.reload ? { reload: true } : {})
+        ...(options.reload && get().settings.reloadPrompt ? { reload: true } : {})
       }
     });
   }
@@ -320,7 +320,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
         const key = getCookieIdentityKey(entry.cookie);
         if (entry.byCrumble && lockWriting.delete(key)) entry.byLock = true;
       }
-      set({ cookies, changedAt, timeline: appendTimeline(get().timeline, entries) });
+      set({
+        cookies,
+        changedAt,
+        timeline: appendTimeline(get().timeline, entries, get().settings.timelineSize)
+      });
       void safe.enforceLocks(relevant);
     });
     const stopTabs = services.tabs.onActiveTabChanged(() => {
@@ -1340,7 +1344,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   function updateSettings(patch: Partial<AppState['settings']>) {
     const settings = { ...get().settings, ...patch };
-    set({ settings });
+    set({
+      settings,
+      // A smaller Activity size applies right away.
+      timeline: get().timeline.slice(0, settings.timelineSize)
+    });
     void services.persistence.saveSettings(settings).catch(() => undefined);
   }
 
@@ -1444,6 +1452,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     setMask,
     setGroupBySite,
     setSiteSort,
+    updateSettings,
     setSitesCollapsed
   };
 }

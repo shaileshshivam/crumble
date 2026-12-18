@@ -2496,3 +2496,78 @@ span.p-field-warn {
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* ── Settings ─────────────────────────────────────────────── */
+
+.p-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--g-border);
+}
+
+.p-set-row:last-child {
+  border-bottom: 0;
+}
+
+.p-set-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.p-set-title {
+  font: 500 13px/1.3 var(--g-font-sans);
+  color: var(--g-text);
+}
+
+.p-set-sub {
+  font: 400 12px/1.35 var(--g-font-sans);
+  color: var(--g-text-faint);
+}
+
+.p-segment.p-set-choice {
+  flex: none;
+  margin: 0;
+}
+
+.p-segment.p-set-choice button {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+/* Compact density: one line per row. */
+.p-root[data-density='compact'] .p-row-main {
+  gap: 10px;
+  padding: 4px 10px;
+}
+
+.p-root[data-density='compact'] .p-row-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.p-root[data-density='compact'] .p-row-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.p-root[data-density='compact'] .p-row-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.p-root[data-density='compact'] .p-row-title {
+  flex: 0 1 auto;
+  max-width: 55%;
+}
+
+.p-root[data-density='compact'] .p-row-preview {
+  flex: 1;
+  min-width: 0;
+}

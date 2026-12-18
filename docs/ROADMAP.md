@@ -193,11 +193,20 @@ Shipped: in the cookie and storage editors:
 
 ## Phase C: polish and reach
 
-### M13. Settings 🟡
+### M13. Settings ✅
 
 A settings sheet: theme, mask by default, density (comfortable/compact), group by site, sort, timeline size, reload prompt on/off. Everything that was a hidden toggle lives here too.
 
-### M14. Live storage updates ⬜
+Shipped: **Settings…** in ⋯ and ⌘K opens a sheet:
+
+- **Appearance:** theme (System, Light, Dark), density (Comfortable, or Compact with one line per row) and mask values.
+- **All sites view:** group by site and sort order.
+- **Behaviour:** offer to reload the page, and how many entries Activity keeps (100, 500 or 2,000; a smaller size trims right away).
+- The existing header and toolbar toggles stay and use the same settings.
+- Settings are saved on the device and shared by every panel. Unknown stored values fall back to defaults.
+- The e2e test checks that compact density and reload-prompt off persist into a new panel, and that a saved edit then offers no reload.
+
+### M14. Live storage updates 🟡
 
 Local and session storage refresh when the page changes them. Uses a small listener registered only on sites the user has allowed (`scripting.registerContentScripts`, no new permission), removed when access is withdrawn.
 

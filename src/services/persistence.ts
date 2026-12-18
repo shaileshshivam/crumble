@@ -26,9 +26,26 @@ export interface Settings {
   groupBySite: boolean;
   /** All sites view: order of site groups (the current site always leads). */
   siteSort: SiteSort;
+  /** Row spacing. */
+  density: Density;
+  /** How many Activity entries to keep. */
+  timelineSize: TimelineSize;
+  /** Offer "Reload page" after changes that reach the open page. */
+  reloadPrompt: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { mask: false, groupBySite: true, siteSort: 'name' };
+export type Density = 'comfortable' | 'compact';
+export const TIMELINE_SIZES = [100, 500, 2000] as const;
+export type TimelineSize = (typeof TIMELINE_SIZES)[number];
+
+export const DEFAULT_SETTINGS: Settings = {
+  mask: false,
+  groupBySite: true,
+  siteSort: 'name',
+  density: 'comfortable',
+  timelineSize: 500,
+  reloadPrompt: true
+};
 
 export interface UndoEntry {
   id: string;
@@ -236,7 +253,12 @@ function asSettings(value: unknown): Settings {
   return {
     mask: candidate.mask === true,
     groupBySite: candidate.groupBySite !== false,
-    siteSort: candidate.siteSort === 'count' ? 'count' : 'name'
+    siteSort: candidate.siteSort === 'count' ? 'count' : 'name',
+    density: candidate.density === 'compact' ? 'compact' : 'comfortable',
+    timelineSize: (TIMELINE_SIZES as readonly number[]).includes(candidate.timelineSize as number)
+      ? (candidate.timelineSize as TimelineSize)
+      : DEFAULT_SETTINGS.timelineSize,
+    reloadPrompt: candidate.reloadPrompt !== false
   };
 }
 

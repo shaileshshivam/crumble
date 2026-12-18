@@ -10,6 +10,7 @@ import { CookieList, GroupedCookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
+import { SettingsSheet } from './components/Settings';
 import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
@@ -173,6 +174,8 @@ function Overlays() {
       return <CommandPalette />;
     case 'timeline':
       return <TimelineSheet />;
+    case 'settings':
+      return <SettingsSheet />;
     case 'recording':
       return <RecordingSheet />;
     case 'send-check':
@@ -194,6 +197,7 @@ export function Panel() {
   const scope = useAppState((s) => s.scope);
   const selected = useAppState((s) => s.selectedId);
   const ready = useAppState((s) => s.ready);
+  const density = useAppState((s) => s.settings.density);
   const storageReady = useAppState((s) => s.storage.status === 'ready');
   const searchRef = useRef<HTMLInputElement>(null);
   const lastSelected = useRef<string | null>(null);
@@ -264,7 +268,7 @@ export function Panel() {
   const canAdd = scope === 'cookies' || storageReady;
 
   return (
-    <div className="p-root" data-ready={ready}>
+    <div className="p-root" data-ready={ready} data-density={density}>
       <TopBar />
       <RecordingBar />
       <SearchField inputRef={searchRef} />

@@ -692,4 +692,46 @@ describe('panel', () => {
     expect(expires).toBeGreaterThan(before + 86_400_000 - 120_000);
     expect(expires).toBeLessThan(before + 86_400_000 + 60_000);
   });
+
+  it('changes settings from the settings sheet', async () => {
+    const { store } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings…' }));
+    const sheet = screen.getByRole('region', { name: 'Settings' });
+
+    fireEvent.click(
+      within(within(sheet).getByRole('radiogroup', { name: 'Theme' })).getByRole('radio', {
+        name: 'Dark'
+      })
+    );
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    fireEvent.click(
+      within(within(sheet).getByRole('radiogroup', { name: 'Density' })).getByRole('radio', {
+        name: 'Compact'
+      })
+    );
+    expect(document.querySelector('.p-root')?.getAttribute('data-density')).toBe('compact');
+
+    const mask = within(sheet).getByRole('switch', { name: 'Mask values' });
+    fireEvent.click(mask);
+    expect(mask.getAttribute('aria-checked')).toBe('true');
+    expect(store.getState().settings.mask).toBe(true);
+
+    fireEvent.click(
+      within(within(sheet).getByRole('radiogroup', { name: 'Sort sites' })).getByRole('radio', {
+        name: 'Most cookies'
+      })
+    );
+    expect(store.getState().settings.siteSort).toBe('count');
+    fireEvent.click(within(sheet).getByRole('switch', { name: 'Offer to reload the page' }));
+    expect(store.getState().settings.reloadPrompt).toBe(false);
+
+    // Back to system for later tests.
+    fireEvent.click(
+      within(within(sheet).getByRole('radiogroup', { name: 'Theme' })).getByRole('radio', {
+        name: 'System'
+      })
+    );
+  });
 });

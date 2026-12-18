@@ -226,6 +226,13 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       section: 'Actions',
       inMenu: true,
       run: () => controller.open({ kind: 'timeline' })
+    },
+    {
+      id: 'settings',
+      label: 'Settings…',
+      section: 'Actions',
+      inMenu: true,
+      run: () => controller.open({ kind: 'settings' })
     }
   );
 

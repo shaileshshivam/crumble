@@ -98,9 +98,13 @@ export function timelineEntries(
 }
 
 /** Newest first, capped. */
-export function appendTimeline(timeline: TimelineEntry[], added: TimelineEntry[]): TimelineEntry[] {
+export function appendTimeline(
+  timeline: TimelineEntry[],
+  added: TimelineEntry[],
+  max: number = MAX_TIMELINE
+): TimelineEntry[] {
   if (!added.length) return timeline;
-  return [...added.reverse(), ...timeline].slice(0, MAX_TIMELINE);
+  return [...added.reverse(), ...timeline].slice(0, max);
 }
 
 /** Plain JSON for copying or saving. */

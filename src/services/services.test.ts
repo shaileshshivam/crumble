@@ -163,15 +163,30 @@ describe('persistence', () => {
     const session = createMemoryArea();
     const persistence = createPersistence(local, session);
     await persistence.saveCookiePins({ k: true });
-    await persistence.saveSettings({ mask: true, groupBySite: false, siteSort: 'count' });
+    const settings = {
+      mask: true,
+      groupBySite: false,
+      siteSort: 'count',
+      density: 'compact',
+      timelineSize: 2000,
+      reloadPrompt: false
+    } as const;
+    await persistence.saveSettings(settings);
     await persistence.saveUndo([
       { id: 'u1', label: 'Deleted', createdAt: '', restore: [], remove: [] }
     ]);
     const loaded = await persistence.load();
     expect(loaded.cookiePins).toEqual({ k: true });
-    expect(loaded.settings).toEqual({ mask: true, groupBySite: false, siteSort: 'count' });
+    expect(loaded.settings).toEqual(settings);
     expect(loaded.undo).toHaveLength(1);
     expect(local.data[KEYS.undo]).toBeUndefined();
+    // Unknown values fall back to defaults.
+    await local.set({ [KEYS.settings]: { density: 'huge', timelineSize: 7 } });
+    expect((await persistence.load()).settings).toMatchObject({
+      density: 'comfortable',
+      timelineSize: 500,
+      reloadPrompt: true
+    });
     expect(session.data[KEYS.undo]).toBeDefined();
   });
 

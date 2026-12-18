@@ -37,6 +37,7 @@ export type Overlay =
   | { kind: 'profiles' }
   | { kind: 'palette' }
   | { kind: 'timeline' }
+  | { kind: 'settings' }
   | { kind: 'recording' }
   | { kind: 'send-check' }
   | { kind: 'sizes' }
