@@ -461,4 +461,50 @@ test.describe('with site access', () => {
     await expect(items.nth(0)).toContainText('restored by lock');
     await expect(items.nth(1)).not.toContainText('by Crumble');
   });
+
+  test('fresh visit and log out clear the right things, with one undo', async ({
+    openPanel,
+    site
+  }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'session')).toBeVisible();
+    const open = async (name: RegExp) => {
+      await panel.getByRole('button', { name: 'More actions' }).click();
+      await panel.getByRole('menuitem', { name }).click();
+      return panel.getByRole('dialog');
+    };
+
+    // Log out: session cookies (session, plain) go; prefs has Max-Age and stays.
+    let dialog = await open(/Log out of/);
+    const cookies = dialog.getByRole('region', { name: 'Cookies' });
+    await expect(cookies).toContainText('session');
+    await expect(cookies).toContainText('plain');
+    await expect(cookies).not.toContainText('prefs');
+    await dialog.getByRole('button', { name: 'Clear 2' }).click();
+    await expect(row(panel, 'session')).toHaveCount(0);
+    await expect(row(panel, 'prefs')).toBeVisible();
+    await panel.getByRole('button', { name: /Undo/ }).click();
+    await expect(row(panel, 'session')).toBeVisible();
+
+    // Fresh visit: every cookie of the site plus the page's storage.
+    dialog = await open(/Fresh visit on/);
+    await expect(dialog.getByRole('region', { name: 'localStorage' })).toContainText('cart');
+    await expect(dialog.getByRole('region', { name: 'sessionStorage' })).toContainText('visit');
+    await dialog.getByRole('button', { name: /^Clear \d+$/ }).click();
+    await expect(panel.getByRole('status').filter({ hasText: 'Fresh visit' })).toBeVisible();
+    expect(
+      await site.evaluate(() => ({
+        cookie: document.cookie,
+        local: localStorage.length,
+        session: sessionStorage.length
+      }))
+    ).toEqual({ cookie: '', local: 0, session: 0 });
+    const request = site.waitForRequest((r) => r.url().endsWith('/ping'));
+    await site.evaluate(() => fetch('/ping'));
+    expect(await (await request).headerValue('cookie')).toBeNull();
+
+    await panel.getByRole('button', { name: /Undo/ }).click();
+    await expect(row(panel, 'session')).toBeVisible();
+    expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('on');
+  });
 });

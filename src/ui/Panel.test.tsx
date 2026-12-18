@@ -572,4 +572,22 @@ describe('panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cookies' }));
     expect(within(row('theme')).queryByText('Locked')).toBeNull();
   });
+
+  it('previews and runs a fresh visit', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Fresh visit on/ }));
+    const dialog = await screen.findByRole('dialog');
+    const cookies = await within(dialog).findByRole('region', { name: 'Cookies' });
+    expect(within(cookies).getByText('auth')).toBeTruthy();
+    expect(within(cookies).getByText('theme')).toBeTruthy();
+    expect(within(cookies).queryByText('elsewhere')).toBeNull();
+    const clear = within(dialog).getByRole('button', { name: /^Clear \d+$/ });
+    await act(async () => {
+      fireEvent.click(clear);
+    });
+    expect(fakeCookies.find('auth')).toEqual([]);
+    expect(fakeCookies.find('elsewhere')).toHaveLength(1);
+    expect(screen.getByText(/Fresh visit on example\.com: cleared/)).toBeTruthy();
+  });
 });

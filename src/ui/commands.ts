@@ -229,6 +229,28 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     }
   );
 
+  if (state.tab.isWebPage) {
+    const site = state.tab.domain;
+    commands.push(
+      {
+        id: 'reset-fresh',
+        label: `Fresh visit on ${site}…`,
+        section: 'Delete',
+        inMenu: true,
+        danger: true,
+        run: () => controller.open({ kind: 'reset', preset: 'fresh' })
+      },
+      {
+        id: 'reset-logout',
+        label: `Log out of ${site}…`,
+        section: 'Delete',
+        inMenu: true,
+        danger: true,
+        run: () => controller.open({ kind: 'reset', preset: 'logout' })
+      }
+    );
+  }
+
   if (state.undo[0]) {
     commands.push({
       id: 'undo',

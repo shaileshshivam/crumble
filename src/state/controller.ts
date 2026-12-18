@@ -49,6 +49,7 @@ import {
   toPuppeteerCookies,
   type ExportFormat
 } from '../lib/cookie-formats';
+import { planReset, type ResetPlan, type ResetPreset } from './reset';
 import { parseFlag } from './flags';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
@@ -1212,6 +1213,99 @@ export function createAppController(store: Store<AppState>, services: Services) 
     }
   }
 
+  // ── reset presets ──────────────────────────────────────────
+
+  /** What a preset would remove on the open site, for the preview. */
+  async function previewReset(preset: ResetPreset, keepPinned: boolean): Promise<ResetPlan | null> {
+    const { tab } = get();
+    if (!tab.isWebPage || tab.id === null) return null;
+    await refreshCookies();
+    const [local, session] =
+      preset === 'fresh'
+        ? await Promise.all([readFrameQuietly('localStorage'), readFrameQuietly('sessionStorage')])
+        : [
+            { origin: '', entries: [] },
+            { origin: '', entries: [] }
+          ];
+    return planReset({
+      preset,
+      site: registrableDomain(tab.domain.toLowerCase()),
+      origin: local.origin || session.origin,
+      cookies: get().cookies,
+      localStorage: local.entries,
+      sessionStorage: session.entries,
+      keepPinned,
+      cookiePins: get().cookiePins,
+      storagePins: get().storagePins
+    });
+  }
+
+  /** Removes what the plan lists. One undo puts all of it back. */
+  async function runReset(plan: ResetPlan) {
+    const { tab } = get();
+    if (tab.id === null) return;
+    // Locks on removed cookies end first, so they aren't put back.
+    const lockedKeys = plan.cookies
+      .map((cookie) => getCookieIdentityKey(cookie))
+      .filter((key) => get().cookieLocks[key]);
+    if (lockedKeys.length) {
+      const locks = { ...get().cookieLocks };
+      for (const key of lockedKeys) delete locks[key];
+      await saveLocks(locks);
+    }
+    let failed = 0;
+    const deleted: Cookie[] = [];
+    for (const cookie of plan.cookies) {
+      try {
+        await cookieWrites.remove(cookie);
+        deleted.push(cookie);
+      } catch {
+        failed += 1;
+      }
+    }
+    const storageUndo: StorageUndo[] = [];
+    for (const area of ['localStorage', 'sessionStorage'] as const) {
+      const entries = plan[area];
+      if (!entries.length) continue;
+      // Only on the page the plan was read from.
+      const page = await readFrameQuietly(area);
+      if (page.origin !== plan.origin) {
+        failed += entries.length;
+        continue;
+      }
+      const removed: StorageEntry[] = [];
+      for (const entry of entries) {
+        try {
+          await services.pageStorage.remove(tab.id, area, entry.key);
+          removed.push(entry);
+        } catch {
+          failed += 1;
+        }
+      }
+      if (removed.length) storageUndo.push({ tabId: tab.id, area, set: removed, remove: [] });
+    }
+    const cleared = deleted.length + storageUndo.reduce((n, s) => n + s.set.length, 0);
+    if (!cleared) {
+      notify('Nothing was cleared.', failed ? 'error' : 'info');
+      return;
+    }
+    const label =
+      plan.preset === 'fresh' ? `Fresh visit on ${plan.site}` : `Logged out of ${plan.site}`;
+    const undoId = await pushUndo({
+      label,
+      restore: deleted,
+      remove: [],
+      ...(storageUndo.length ? { storage: storageUndo } : {})
+    });
+    await refreshCookies();
+    if (get().storage.area) await loadStorage(get().storage.area as StorageArea);
+    notify(
+      `${label}: cleared ${cleared} item${cleared === 1 ? '' : 's'}${failed ? `, ${failed} couldn’t be cleared` : ''}.`,
+      failed ? 'error' : 'success',
+      { undoId, reload: true }
+    );
+  }
+
   // ── quick toggles ──────────────────────────────────────────
 
   /** Flips an on/off cookie value in place. Undoable, with Reload page. */
@@ -1340,6 +1434,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     markTimelineSeen,
     toggleCookieFlag: guard(toggleCookieFlag),
     toggleCookieLock,
+    previewReset,
+    runReset: guard(runReset),
     toggleStorageFlag: guard(toggleStorageFlag),
     startRecording: guard(startRecording),
     stopRecording: guard(stopRecording),

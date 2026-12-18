@@ -149,11 +149,19 @@ Shipped: a **Lock** button in the cookie detail locks it at its current value. T
 - PRIVACY.md lists locked values as stored on the device.
 - The e2e test checks that a page overwrite is reverted and settles at exactly two Activity entries.
 
-### M10. Reset presets 🟡
+### M10. Reset presets ✅
 
 "Fresh visit" (this site's cookies + local + session storage) and "Log out" (session cookies only; no name-based guessing). Preview lists what will go; one undo restores everything.
 
-### M11. Power search ⬜
+Shipped: **Fresh visit on site…** and **Log out of site…** in ⋯ and ⌘K. Each opens a preview listing every cookie and storage key it will clear, with a **Keep pinned items** option.
+
+- **Fresh visit:** the site's cookies, cookies embeds keep partitioned under it, and the page's localStorage and sessionStorage.
+- **Log out:** the site's session cookies only, chosen by attribute (no expiry). Remember-me cookies with an expiry stay.
+- Locks on cleared cookies end first.
+- One undo restores everything, including both storage areas, and the toast offers Reload page.
+- The e2e test checks both presets on the test site, and that after a fresh visit the page sends no cookies.
+
+### M11. Power search 🟡
 
 Query syntax with chips: `site:`, `name:`, `value:`, `secure:yes|no`, `httponly`, `session`, `partitioned`, `type:jwt|json|url|base64`, `expires:<1d`, `size:>1kb`. Plain words still search names, values and domains. Typing `site:` suggests sites.
 

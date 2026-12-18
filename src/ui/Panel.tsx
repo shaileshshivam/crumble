@@ -15,6 +15,7 @@ import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
 import { ExportDialog } from './components/Export';
 import { FlagStrip } from './components/Flags';
+import { ResetDialog } from './components/Reset';
 import {
   AccessBanner,
   EmptyState,
@@ -180,6 +181,8 @@ function Overlays() {
       return <SizeSheet />;
     case 'export':
       return <ExportDialog cookies={overlay.cookies} />;
+    case 'reset':
+      return <ResetDialog preset={overlay.preset} />;
     default:
       return null;
   }

@@ -557,3 +557,40 @@ describe('locks', () => {
     expect(Object.keys(store.getState().cookieLocks)).toEqual([getCookieIdentityKey(live)]);
   });
 });
+
+describe('reset presets', () => {
+  it('fresh visit clears the site and one undo restores it all', async () => {
+    const { store, controller, fakeCookies, fakeScripting } = await setup();
+    const [sid] = fakeCookies.find('sid');
+    controller.toggleCookieLock(sid!);
+    const plan = await controller.previewReset('fresh', false);
+    expect(plan?.cookies.map((c) => c.name).sort()).toEqual(['pref', 'sid']);
+    expect(plan?.localStorage).toHaveLength(2);
+
+    await controller.runReset(plan!);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fakeCookies.find('sid')).toEqual([]);
+    expect(fakeCookies.find('pref')).toEqual([]);
+    expect(fakeCookies.find('other')).toHaveLength(1);
+    expect(fakeScripting.local()).toEqual({});
+    expect(store.getState().cookieLocks).toEqual({});
+    expect(store.getState().notice).toMatchObject({
+      text: 'Fresh visit on example.com: cleared 4 items.',
+      reload: true
+    });
+
+    await controller.undo();
+    expect(fakeCookies.find('sid')).toHaveLength(1);
+    expect(fakeCookies.find('pref')).toHaveLength(1);
+    expect(fakeScripting.local()).toEqual({ theme: 'dark', token: '{"a":1}' });
+  });
+
+  it('log out keeps cookies with an expiry date', async () => {
+    const { controller, fakeCookies } = await setup();
+    const plan = await controller.previewReset('logout', false);
+    expect(plan?.cookies.map((c) => c.name)).toEqual(['sid']);
+    await controller.runReset(plan!);
+    expect(fakeCookies.find('sid')).toEqual([]);
+    expect(fakeCookies.find('pref')).toHaveLength(1);
+  });
+});

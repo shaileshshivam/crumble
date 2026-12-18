@@ -2308,3 +2308,35 @@ button.p-tl-name:hover {
   color: var(--g-accent-text);
   background: var(--g-accent-soft);
 }
+
+/* ── Reset presets ────────────────────────────────────────── */
+
+.p-reset-plan {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.p-reset-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+}
+
+.p-reset-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: var(--g-radius-xs);
+  background: var(--g-tag-bg);
+  font: 400 11.5px/1.4 var(--g-font-mono);
+  color: var(--g-text);
+}
+
+.p-reset-keep {
+  margin-top: 4px;
+}

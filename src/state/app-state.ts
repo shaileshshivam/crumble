@@ -9,6 +9,7 @@ import {
 import type { SiteAccess } from '../services/permissions';
 import type { ActiveTab } from '../services/tabs';
 import type { TimelineEntry } from './timeline';
+import type { ResetPreset } from './reset';
 import type { RecordingResult, Snapshot } from './recording';
 
 export type Scope = 'cookies' | StorageArea;
@@ -40,6 +41,7 @@ export type Overlay =
   | { kind: 'send-check' }
   | { kind: 'sizes' }
   | { kind: 'export'; cookies: Cookie[] }
+  | { kind: 'reset'; preset: ResetPreset }
   | { kind: 'menu' };
 
 export interface StorageState {
