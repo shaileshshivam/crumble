@@ -36,17 +36,20 @@ import {
   type CopyFormat
 } from '../format';
 
-function Sheet({
+export function Sheet({
   backLabel,
   onBack,
   actions,
   footer,
+  label = 'Details',
   children
 }: {
   backLabel: string;
   onBack(): void;
   actions?: ReactNode;
   footer: ReactNode;
+  /** Accessible name of the sheet region. */
+  label?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -55,7 +58,7 @@ function Sheet({
     ref.current?.querySelector<HTMLElement>('.p-back')?.focus();
   }, []);
   return (
-    <section className="p-sheet p-enter" ref={ref} aria-label="Details">
+    <section className="p-sheet p-enter" ref={ref} aria-label={label}>
       <div className="p-sheet-top">
         <button type="button" className="p-back" onClick={onBack}>
           <BackIcon size={17} />

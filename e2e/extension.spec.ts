@@ -191,4 +191,28 @@ test.describe('with site access', () => {
     // The reload sent the edited cookie to the server.
     expect(await (await request).headerValue('cookie')).toContain('plain=reloaded');
   });
+
+  test('logs what the site and Crumble change in Activity', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'plain')).toBeVisible();
+    await site.evaluate(() => {
+      document.cookie = 'cart=3; path=/';
+    });
+    await expect(row(panel, 'cart')).toBeVisible();
+    await row(panel, 'plain').click();
+    await panel.getByRole('button', { name: 'Edit' }).click();
+    await panel.getByRole('textbox', { name: 'Value' }).fill('bye');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await panel.keyboard.press('Escape');
+
+    await panel.getByRole('button', { name: /^Activity/ }).click();
+    const list = panel.getByRole('list', { name: 'Cookie changes' });
+    const items = list.getByRole('listitem');
+    await expect(items.nth(0)).toContainText('Changed');
+    await expect(items.nth(0)).toContainText('plain');
+    await expect(items.nth(0)).toContainText('by Crumble');
+    await expect(items.nth(1)).toContainText('Added');
+    await expect(items.nth(1)).toContainText('cart');
+    await expect(items.nth(1)).not.toContainText('by Crumble');
+  });
 });

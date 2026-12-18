@@ -8,6 +8,7 @@ import {
 } from '../services/persistence';
 import type { SiteAccess } from '../services/permissions';
 import type { ActiveTab } from '../services/tabs';
+import type { TimelineEntry } from './timeline';
 
 export type Scope = 'cookies' | StorageArea;
 export type SiteMode = 'site' | 'all';
@@ -33,6 +34,7 @@ export type Overlay =
   | { kind: 'import' }
   | { kind: 'profiles' }
   | { kind: 'palette' }
+  | { kind: 'timeline' }
   | { kind: 'menu' };
 
 export interface StorageState {
@@ -56,6 +58,10 @@ export interface AppState {
   cookiesError: string | null;
   /** Identity key → time it last changed, for the "just changed" highlight. */
   changedAt: Record<string, number>;
+  /** Cookie changes seen while the panel is open, newest first. */
+  timeline: TimelineEntry[];
+  /** Highest timeline entry id the user has seen (for the "new" dot). */
+  timelineSeenId: number;
 
   storage: StorageState;
 
@@ -97,6 +103,8 @@ export function createInitialState(): AppState {
     cookiesStatus: 'idle',
     cookiesError: null,
     changedAt: {},
+    timeline: [],
+    timelineSeenId: 0,
     storage: { area: null, origin: '', entries: [], frames: [], status: 'idle', error: null },
     scope: 'cookies',
     siteMode: 'site',

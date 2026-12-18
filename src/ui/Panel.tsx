@@ -9,6 +9,7 @@ import { FilterChips, ScopeTabs, SearchField, SiteBar, TopBar } from './componen
 import { CookieList, GroupedCookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
+import { TimelineSheet } from './components/Timeline';
 import {
   AccessBanner,
   EmptyState,
@@ -164,6 +165,8 @@ function Overlays() {
       return <ProfilesDialog />;
     case 'palette':
       return <CommandPalette />;
+    case 'timeline':
+      return <TimelineSheet />;
     default:
       return null;
   }

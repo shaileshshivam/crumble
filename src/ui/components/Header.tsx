@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import {
   BrandMark,
+  ClockIcon,
   EyeIcon,
   GlobeIcon,
   GroupIcon,
@@ -21,6 +22,7 @@ export function TopBar() {
   const controller = useController();
   const mask = useAppState((s) => s.settings.mask);
   const menuOpen = useAppState((s) => s.overlay?.kind === 'menu');
+  const unseen = useAppState((s) => (s.timeline[0]?.id ?? 0) > s.timelineSeenId);
   const { resolved, toggle } = useTheme();
 
   return (
@@ -35,6 +37,16 @@ export function TopBar() {
         onClick={toggle}
       >
         {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+      </button>
+      <button
+        type="button"
+        className="p-icon-btn p-activity-btn"
+        aria-label={unseen ? 'Activity, new changes' : 'Activity'}
+        title="Activity: cookie changes while the panel is open"
+        onClick={() => controller.open({ kind: 'timeline' })}
+      >
+        <ClockIcon size={16} />
+        {unseen ? <span className="p-activity-dot" aria-hidden="true" /> : null}
       </button>
       <button
         type="button"

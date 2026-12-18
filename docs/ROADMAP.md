@@ -45,13 +45,15 @@ After edits, deletes, imports, profile switches and undo, the toast offers **Rel
 
 Done when: every mutating action offers it once (not stacked), and it reloads the inspected tab, not the active one, when pinned with `?tab=`.
 
-### M3. Change timeline 🟡
+### M3. Change timeline ✅
 
 A live log of cookie changes while the panel is open: added, changed (old → new value diff), removed, with Chrome's cause (`explicit`, `expired`, `expired_overwrite`, `evicted`, `overwrite` folded into "changed"). Filter by current site or all; clear; copy as JSON. Kept in memory, capped (e.g. 500 entries).
 
 Done when: logging in on a test site shows each cookie the server set, in order, with causes.
 
-### M4. Record and compare ⬜
+Shipped: **Activity** (clock button in the header, with a dot for unseen changes; also in ⋯ and ⌘K). Entries are Added, Changed (which fields, old → new value), Removed, Expired and Evicted. Each is tagged "by Crumble" when Crumble made it. Re-sets with nothing different are skipped. You can filter to this site or all sites, Copy JSON, and Clear. A name opens the cookie. Values follow masking. The log stays in memory, capped at 500 entries.
+
+### M4. Record and compare 🟡
 
 **Record** takes a snapshot of cookies and the current page's storage; **Stop** shows the diff: added, removed, changed (value and attributes), for cookies, localStorage and sessionStorage. Save a recording as a profile; restore the "before" state (undoable).
 

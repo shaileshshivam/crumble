@@ -410,4 +410,24 @@ describe('panel', () => {
     });
     expect(tabs.reloads).toEqual([1]);
   });
+
+  it('shows cookie activity and opens a changed cookie', async () => {
+    const { fakeCookies } = await renderPanel();
+    expect(screen.getByRole('button', { name: 'Activity' })).toBeTruthy();
+    await act(async () => {
+      fakeCookies.external(
+        makeCookie({ name: 'from_site', domain: 'app.example.com', value: 'hi' })
+      );
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Activity, new changes' }));
+    const sheet = await screen.findByRole('region', { name: 'Activity' });
+    const list = within(sheet).getByRole('list', { name: 'Cookie changes' });
+    expect(within(list).getByText('Added')).toBeTruthy();
+    expect(within(list).getByText('hi')).toBeTruthy();
+    // Seen once opened.
+    expect(screen.getByRole('button', { name: 'Activity' })).toBeTruthy();
+
+    fireEvent.click(within(list).getByRole('button', { name: 'from_site' }));
+    expect(await screen.findByRole('region', { name: 'Details' })).toBeTruthy();
+  });
 });

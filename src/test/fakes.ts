@@ -137,6 +137,11 @@ export function createFakeCookies(
       jar.set(getCookieIdentityKey(cookie), cookie);
       emit({ removed: false, cookie, cause: 'explicit' } as chrome.cookies.CookieChangeInfo);
     },
+    /** Simulates the browser or page removing a cookie, with Chrome's cause. */
+    externalRemove: (cookie: Cookie, cause: string = 'explicit') => {
+      jar.delete(getCookieIdentityKey(cookie));
+      emit({ removed: true, cookie, cause } as chrome.cookies.CookieChangeInfo);
+    },
     listenerCount: () => listeners.size
   };
 }

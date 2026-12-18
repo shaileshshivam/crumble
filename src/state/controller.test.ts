@@ -277,3 +277,60 @@ describe('reload to apply', () => {
     expect(store.getState().notice).toMatchObject({ reload: true });
   });
 });
+
+describe('activity timeline', () => {
+  it('records site changes and Crumble’s own edits with diffs', async () => {
+    const { store, controller, fakeCookies } = await setup();
+    fakeCookies.external(makeCookie({ name: 'fresh', domain: 'app.example.com', value: '1' }));
+    const [sid] = fakeCookies.find('sid');
+    await controller.saveCookie({ ...sid!, value: 'edited' }, sid!);
+    fakeCookies.externalRemove(fakeCookies.find('fresh')[0]!, 'expired');
+
+    const timeline = store.getState().timeline;
+    expect(timeline.map((e) => [e.kind, e.cookie.name, e.byCrumble])).toEqual([
+      ['expired', 'fresh', false],
+      ['changed', 'sid', true],
+      ['added', 'fresh', false]
+    ]);
+    expect(timeline[1]).toMatchObject({ previous: { value: 'abc' }, fields: ['value'] });
+
+    // New entries until seen; clearing empties the log.
+    expect((timeline[0]?.id ?? 0) > store.getState().timelineSeenId).toBe(true);
+    controller.markTimelineSeen();
+    expect(store.getState().timelineSeenId).toBe(timeline[0]?.id);
+    controller.clearTimeline();
+    expect(store.getState().timeline).toEqual([]);
+  });
+});
+
+it('diffs Crumble’s edit even when the change event arrives after the refresh', async () => {
+  const fakeCookies = createFakeCookies([
+    makeCookie({ name: 'sid', domain: 'app.example.com', value: 'old' })
+  ]);
+  const queued: Array<() => void> = [];
+  const store = createStore(createInitialState());
+  const controller = createAppController(store, {
+    // Change events are delivered later (as in Chrome, batched per frame).
+    cookies: createCookieService(
+      fakeCookies.api,
+      () => undefined,
+      (flush) => queued.push(flush)
+    ),
+    tabs: createTabService(createFakeTabs().api, undefined),
+    pageStorage: createPageStorageService(createFakeScripting({}).api),
+    persistence: createPersistence(createMemoryArea(), createMemoryArea()),
+    download: vi.fn(async () => true),
+    copy: vi.fn(async () => true)
+  });
+  await controller.start();
+  const [sid] = fakeCookies.find('sid');
+  await controller.saveCookie({ ...sid!, value: 'new' }, sid!);
+  expect(store.getState().cookies[0]?.value).toBe('new'); // list already refreshed
+  queued.splice(0).forEach((flush) => flush());
+  expect(store.getState().timeline[0]).toMatchObject({
+    kind: 'changed',
+    byCrumble: true,
+    previous: { value: 'old' },
+    cookie: { value: 'new' }
+  });
+});

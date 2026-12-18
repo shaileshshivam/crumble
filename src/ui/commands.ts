@@ -52,6 +52,13 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         run: () => controller.open({ kind: 'import' })
       },
       {
+        id: 'activity',
+        label: 'Activity…',
+        section: 'Actions',
+        inMenu: true,
+        run: () => controller.open({ kind: 'timeline' })
+      },
+      {
         id: 'profiles',
         label: 'Profiles…',
         section: 'Actions',

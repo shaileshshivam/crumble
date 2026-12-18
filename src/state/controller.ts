@@ -41,6 +41,7 @@ import {
 import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
 import { selectScopedCookies, siteOfCookie, storagePinKey } from './selectors';
+import { appendTimeline, timelineEntries } from './timeline';
 
 export interface Services {
   cookies: CookieService;
@@ -65,6 +66,8 @@ export interface ImportResult {
 
 /** How long a changed row keeps its highlight. */
 export const CHANGE_HIGHLIGHT_MS = 1600;
+/** How long a write by Crumble is attributed to it when its change event arrives. */
+const OWN_WRITE_MS = 3000;
 
 export type AppController = ReturnType<typeof createAppController>;
 
@@ -78,6 +81,49 @@ export function createAppController(store: Store<AppState>, services: Services) 
   let storageLoadSeq = 0;
 
   // ── notices ────────────────────────────────────────────────
+
+  // Cookies Crumble itself just wrote, so their changes are tagged in the
+  // timeline. Identity key → time after which the mark is stale.
+  const ownWrites = new Map<string, number>();
+  const markOwn = (cookie: CookieRecord) =>
+    ownWrites.set(getCookieIdentityKey(cookie), now() + OWN_WRITE_MS);
+  const isOwnWrite = (key: string) => {
+    const until = ownWrites.get(key);
+    if (until === undefined) return false;
+    if (until < now()) {
+      ownWrites.delete(key);
+      return false;
+    }
+    return true;
+  };
+  // The version each cookie had before Crumble wrote it. The list refreshes
+  // right after a write, often before the change event arrives, so the
+  // timeline diffs against this instead of the refreshed list.
+  const ownPrevious = new Map<string, { cookie: Cookie | null; until: number }>();
+  const rememberPrevious = (record: CookieRecord) => {
+    const key = getCookieIdentityKey(record);
+    const existing = ownPrevious.get(key);
+    if (existing && existing.until >= now()) return;
+    ownPrevious.set(key, {
+      cookie: get().cookies.find((cookie) => getCookieIdentityKey(cookie) === key) ?? null,
+      until: now() + OWN_WRITE_MS
+    });
+  };
+  const cookieWrites = {
+    async set(record: CookieRecord) {
+      markOwn(record);
+      rememberPrevious(record);
+      const written = await services.cookies.set(record);
+      markOwn(written);
+      rememberPrevious(written);
+      return written;
+    },
+    async remove(cookie: CookieRecord) {
+      markOwn(cookie);
+      await services.cookies.remove(cookie);
+    }
+  };
+  let timelineSeq = 0;
 
   function notify(
     text: string,
@@ -221,11 +267,24 @@ export function createAppController(store: Store<AppState>, services: Services) 
         ? changes.filter((change) => change.cookie.storeId === storeId)
         : changes;
       if (!relevant.length) return;
-      const { cookies, touched } = applyCookieChanges(get().cookies, relevant);
+      const before = get().cookies;
+      const { cookies, touched } = applyCookieChanges(before, relevant);
       const stamp = now();
       const changedAt = { ...pruneChanged(get().changedAt, stamp) };
       touched.forEach((key) => (changedAt[key] = stamp));
-      set({ cookies, changedAt });
+      const known = new Map(before.map((cookie) => [getCookieIdentityKey(cookie), cookie]));
+      for (const change of relevant) {
+        const key = getCookieIdentityKey(change.cookie);
+        const remembered = ownPrevious.get(key);
+        if (!remembered) continue;
+        ownPrevious.delete(key);
+        if (remembered.until < stamp) continue;
+        if (remembered.cookie) known.set(key, remembered.cookie);
+        else known.delete(key);
+      }
+      const entries = timelineEntries(relevant, known, stamp, timelineSeq + 1, isOwnWrite);
+      timelineSeq += entries.length;
+      set({ cookies, changedAt, timeline: appendTimeline(get().timeline, entries) });
     });
     const stopTabs = services.tabs.onActiveTabChanged(() => {
       void safe.refreshTab();
@@ -297,10 +356,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     if (!entry) return;
     let failed = 0;
     for (const cookie of entry.remove) {
-      await services.cookies.remove(cookie).catch(() => (failed += 1));
+      await cookieWrites.remove(cookie).catch(() => (failed += 1));
     }
     for (const cookie of entry.restore) {
-      await services.cookies.set(cookie).catch(() => (failed += 1));
+      await cookieWrites.set(cookie).catch(() => (failed += 1));
     }
     if (entry.storage) {
       const { tabId, area } = entry.storage;
@@ -346,10 +405,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
    */
   async function saveCookie(record: CookieRecord, original: Cookie | null): Promise<boolean> {
     try {
-      const written = await services.cookies.set(record);
+      const written = await cookieWrites.set(record);
       const renamed = original !== null && !isSameCookieIdentity(original, written);
       if (renamed) {
-        await services.cookies.remove(original);
+        await cookieWrites.remove(original);
         const pins = get().cookiePins;
         if (pins[getCookieIdentityKey(original)] || pins[`${original.domain}:${original.name}`]) {
           await savePins({ ...unpinCookie(pins, original), [getCookieIdentityKey(written)]: true });
@@ -378,7 +437,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const deleted: Cookie[] = [];
     for (const cookie of cookies) {
       try {
-        await services.cookies.remove(cookie);
+        await cookieWrites.remove(cookie);
         deleted.push(cookie);
       } catch {
         /* counted below */
@@ -415,7 +474,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const existing = new Map(get().cookies.map((cookie) => [getCookieIdentityKey(cookie), cookie]));
     for (const entry of plan.validEntries) {
       try {
-        const written = await services.cookies.set(entry);
+        const written = await cookieWrites.set(entry);
         const previous = existing.get(getCookieIdentityKey(written));
         if (previous) overwritten.push(previous);
         else created.push(written);
@@ -658,7 +717,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     let failed = plan.invalidCount;
     for (const entry of plan.validEntries) {
       try {
-        const written = await services.cookies.set(entry);
+        const written = await cookieWrites.set(entry);
         const previous = existing.get(getCookieIdentityKey(written));
         if (previous) overwritten.push(previous);
         else created.push(written);
@@ -737,6 +796,14 @@ export function createAppController(store: Store<AppState>, services: Services) 
   }
 
   // ── settings ───────────────────────────────────────────────
+
+  function clearTimeline() {
+    set({ timeline: [], timelineSeenId: timelineSeq });
+  }
+
+  function markTimelineSeen() {
+    set({ timelineSeenId: timelineSeq });
+  }
 
   function updateSettings(patch: Partial<AppState['settings']>) {
     const settings = { ...get().settings, ...patch };
@@ -827,6 +894,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     toggleStoragePin,
     findProfileByName,
     reloadPage: guard(reloadPage),
+    clearTimeline,
+    markTimelineSeen,
     setMask,
     setGroupBySite,
     setSiteSort,
