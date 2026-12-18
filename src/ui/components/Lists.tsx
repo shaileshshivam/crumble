@@ -391,6 +391,7 @@ function SiteMenu({ group, onClose }: { group: CookieGroup; onClose(): void }) {
 }
 
 export function StorageList() {
+  const storageChangedAt = useAppState((s) => s.storageChangedAt);
   const controller = useController();
   const entries = useAppState(selectVisibleStorage);
   const area = useAppState((s) => s.storage.area);
@@ -419,7 +420,7 @@ export function StorageList() {
             masked={mask}
             meta={formatBytes(byteSize(entry.value))}
             pinned={Boolean(pins[storagePinKey(area ?? '', origin, entry.key)])}
-            changedAt={undefined}
+            changedAt={storageChangedAt[entry.key]}
             copyText={entry.value}
             onOpen={() => controller.select(entry.key)}
             onCopied={onCopied}

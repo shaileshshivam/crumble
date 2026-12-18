@@ -1,3 +1,4 @@
+import { createStorageWatchService } from '../services/storage-watch';
 import { createStore } from '../core/store';
 import { copyText } from '../lib/clipboard';
 import { createCookieService } from '../services/cookies';
@@ -67,6 +68,7 @@ export function createChromeServices(): Services {
         ? createTabService(chrome.tabs, chrome.windows, resolveStoreId)
         : createPinnedTabService(pinnedTabId, chrome.tabs, resolveStoreId),
     pageStorage: createPageStorageService(chrome.scripting),
+    storageWatch: createStorageWatchService(chrome.scripting, chrome.runtime),
     persistence: createPersistence(chrome.storage.local, chrome.storage.session ?? null),
     permissions: createPermissionService(chrome.permissions),
     download: downloadJson,

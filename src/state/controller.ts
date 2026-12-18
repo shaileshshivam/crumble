@@ -27,7 +27,12 @@ import {
   type CookieRecord,
   type CookieService
 } from '../services/cookies';
-import type { PageStorageService, StorageArea, StorageEntry } from '../services/page-storage';
+import type {
+  FrameStorage,
+  PageStorageService,
+  StorageArea,
+  StorageEntry
+} from '../services/page-storage';
 import {
   MAX_UNDO,
   type Persistence,
@@ -51,6 +56,7 @@ import {
 } from '../lib/cookie-formats';
 import { planReset, type ResetPlan, type ResetPreset } from './reset';
 import { parseFlag } from './flags';
+import type { StorageWatchService } from '../services/storage-watch';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
   STORAGE_AREAS,
@@ -67,6 +73,8 @@ export interface Services {
   persistence: Persistence;
   /** Optional host access; defaults to everything granted. */
   permissions?: PermissionService;
+  /** Optional live updates for the open storage list. */
+  storageWatch?: StorageWatchService;
   /** Saves JSON to a file; resolves false when the user cancels. */
   download(filename: string, data: unknown): Promise<boolean>;
   copy(text: string): Promise<boolean>;
@@ -219,6 +227,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     if (siteChanged || get().access === null) await refreshAccess();
     if (storeChanged || get().cookiesStatus === 'idle') await refreshCookies();
     if (siteChanged && get().scope !== 'cookies') await loadStorage(get().scope as StorageArea);
+    else if (siteChanged) services.storageWatch?.stop();
   }
 
   async function refreshCookies() {
@@ -235,6 +244,53 @@ export function createAppController(store: Store<AppState>, services: Services) 
         cookiesError: error instanceof Error ? error.message : 'Cookies could not be read.'
       });
     }
+  }
+
+  let storageRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Coalesces bursts of page changes into one quiet re-read. */
+  function scheduleStorageRefresh(area: StorageArea) {
+    clearTimeout(storageRefreshTimer);
+    storageRefreshTimer = setTimeout(() => void refreshStorageQuietly(area), 150);
+  }
+
+  /** Re-reads the open list without a loading state; flashes changed keys. */
+  async function refreshStorageQuietly(area: StorageArea) {
+    const { tab, storage } = get();
+    if (tab.id === null || storage.area !== area || storage.status !== 'ready') return;
+    const seq = ++storageLoadSeq;
+    let frames: FrameStorage[];
+    try {
+      frames = await services.pageStorage.read(tab.id, area, { allFrames: true });
+    } catch {
+      return;
+    }
+    if (seq !== storageLoadSeq || get().storage.area !== area) return;
+    const top = frames.find((frame) => frame.frameId === 0) ?? frames[0];
+    if (!top || top.error) return;
+    const before = new Map(get().storage.entries.map((entry) => [entry.key, entry.value]));
+    const stamp = now();
+    const storageChangedAt: Record<string, number> = {};
+    for (const [key, time] of Object.entries(get().storageChangedAt)) {
+      if (stamp - time < 5000) storageChangedAt[key] = time;
+    }
+    let changed = before.size !== top.entries.length;
+    for (const entry of top.entries) {
+      if (before.get(entry.key) !== entry.value) {
+        storageChangedAt[entry.key] = stamp;
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    set({
+      storage: {
+        ...get().storage,
+        origin: top.origin,
+        entries: top.entries,
+        frames: frames.filter((frame) => frame !== top && (frame.entries.length > 0 || frame.error))
+      },
+      storageChangedAt
+    });
   }
 
   async function loadStorage(area: StorageArea) {
@@ -268,8 +324,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
           ),
           status: top?.error ? 'error' : 'ready',
           error: top?.error ?? null
-        }
+        },
+        storageChangedAt: {}
       });
+      if (!top?.error) void services.storageWatch?.watch(tab.id);
     } catch (error) {
       if (seq !== storageLoadSeq) return;
       set({
@@ -334,7 +392,15 @@ export function createAppController(store: Store<AppState>, services: Services) 
       void safe.afterAccessChange();
     });
 
+    const stopWatch = services.storageWatch?.onChange((tabId, area) => {
+      if (tabId === get().tab.id && get().storage.area === area && get().scope === area) {
+        scheduleStorageRefresh(area);
+      }
+    });
+
     return () => {
+      stopWatch?.();
+      services.storageWatch?.stop();
       stopCookies();
       stopTabs();
       stopPermissions();
@@ -369,6 +435,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
     if (get().scope === scope) return;
     set({ scope, selectedId: null, search: '' });
     if (scope !== 'cookies') void loadStorage(scope);
+    else services.storageWatch?.stop();
   }
 
   const setSiteMode = (siteMode: SiteMode) => set({ siteMode, selectedId: null });

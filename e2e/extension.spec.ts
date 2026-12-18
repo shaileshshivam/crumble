@@ -591,4 +591,35 @@ test.describe('with site access', () => {
     await expect(panel.getByText('Saved “plain”.')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Reload page' })).toHaveCount(0);
   });
+
+  test('storage lists update when the page changes them, also after navigating', async ({
+    openPanel,
+    site,
+    siteUrl
+  }) => {
+    const panel = await openPanel();
+    await panel.getByRole('tab', { name: /Local/ }).click();
+    await expect(row(panel, 'cart')).toBeVisible();
+
+    await site.evaluate(() => {
+      localStorage.setItem('added_by_page', 'yes');
+      localStorage.removeItem('flag');
+    });
+    await expect(row(panel, 'added_by_page')).toBeVisible({ timeout: 4000 });
+    await expect(row(panel, 'flag')).toHaveCount(0);
+    // The changed row is highlighted briefly.
+    await expect(
+      panel.locator('.p-row', { has: row(panel, 'added_by_page') }).locator('.p-row-flash')
+    ).toHaveCount(1);
+
+    // A new page in the same tab gets a new watcher.
+    await site.goto(`${siteUrl}?second`);
+    await site.evaluate(() => localStorage.setItem('after_navigation', '1'));
+    await expect(row(panel, 'after_navigation')).toBeVisible({ timeout: 5000 });
+
+    await panel.getByRole('tab', { name: /Session/ }).click();
+    await expect(row(panel, 'visit')).toBeVisible();
+    await site.evaluate(() => sessionStorage.setItem('step', '2'));
+    await expect(row(panel, 'step')).toBeVisible({ timeout: 4000 });
+  });
 });

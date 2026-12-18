@@ -214,7 +214,38 @@ export function createFakeScripting(
     api,
     local: (frameId = 0) => Object.fromEntries(stores.get(frameId)!.local),
     session: (frameId = 0) => Object.fromEntries(stores.get(frameId)!.session),
+    /** A page script changing its own storage. */
+    pageSet: (area: 'local' | 'session', key: string, value: string | null, frameId = 0) => {
+      const map = stores.get(frameId)![area];
+      if (value === null) map.delete(key);
+      else map.set(key, value);
+    },
     failWith: (message: string | null) => (failWith = message)
+  };
+}
+
+/** Storage watch that tests trigger by hand. */
+export function createFakeStorageWatch() {
+  const listeners = new Set<(tabId: number, area: 'localStorage' | 'sessionStorage') => void>();
+  const state = { watched: null as number | null, watchCalls: 0 };
+  return {
+    state,
+    service: {
+      async watch(tabId: number) {
+        state.watched = tabId;
+        state.watchCalls += 1;
+      },
+      stop() {
+        state.watched = null;
+      },
+      onChange(listener: (tabId: number, area: 'localStorage' | 'sessionStorage') => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }
+    },
+    trigger(tabId: number, area: 'localStorage' | 'sessionStorage') {
+      for (const listener of listeners) listener(tabId, area);
+    }
   };
 }
 

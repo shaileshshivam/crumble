@@ -206,11 +206,21 @@ Shipped: **Settings…** in ⋯ and ⌘K opens a sheet:
 - Settings are saved on the device and shared by every panel. Unknown stored values fall back to defaults.
 - The e2e test checks that compact density and reload-prompt off persist into a new panel, and that a saved edit then offers no reload.
 
-### M14. Live storage updates 🟡
+### M14. Live storage updates ✅
 
 Local and session storage refresh when the page changes them. Uses a small listener registered only on sites the user has allowed (`scripting.registerContentScripts`, no new permission), removed when access is withdrawn.
 
-### M15. IndexedDB and Cache Storage (read-only) ⬜
+Shipped, with a narrower design than planned: no `registerContentScripts`. A watcher is injected only into the inspected tab's top frame, only while its Local or Session list is open, using the same on-demand access as storage reads.
+
+- **Why the change:** it keeps the rule that nothing runs on pages the panel isn't showing, and there's nothing to register or unregister when access changes.
+- **How it works:** the watcher compares storage once a second (every 5 seconds above 512 KB), and immediately on `storage` events. It sends only "this area changed" over a port, and the panel re-reads the storage itself.
+- **Ports:** ports from other tabs or subframes are refused.
+- **Stopping:** the watcher stops when the panel closes, switches tab or returns to Cookies. After a navigation the panel refreshes and injects a new watcher.
+- **List updates:** the list refreshes quietly, coalescing bursts, and changed rows flash like cookie rows.
+- PRIVACY.md and CHROMEWEBSTORE.md describe the watcher.
+- The e2e test checks that a page script's add and remove appear without reloading, and that both areas still update after the page navigates.
+
+### M15. IndexedDB and Cache Storage (read-only) 🟡
 
 New scopes listing databases, object stores and records (paged), and caches with their request URLs. Read-only first; values decoded with the existing viewer.
 

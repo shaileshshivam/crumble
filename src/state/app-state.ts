@@ -66,6 +66,8 @@ export interface AppState {
   cookiesError: string | null;
   /** Identity key → time it last changed, for the "just changed" highlight. */
   changedAt: Record<string, number>;
+  /** Storage keys the page changed recently, for a brief highlight. */
+  storageChangedAt: Record<string, number>;
   /** Cookie changes seen while the panel is open, newest first. */
   timeline: TimelineEntry[];
   /** Highest timeline entry id the user has seen (for the "new" dot). */
@@ -117,6 +119,7 @@ export function createInitialState(): AppState {
     cookiesStatus: 'idle',
     cookiesError: null,
     changedAt: {},
+    storageChangedAt: {},
     timeline: [],
     timelineSeenId: 0,
     recording: null,

@@ -9,6 +9,7 @@ import { createTabService } from '../services/tabs';
 import {
   createFakeCookies,
   createFakeScripting,
+  createFakeStorageWatch,
   createFakeTabs,
   createMemoryArea,
   immediate,
@@ -51,7 +52,9 @@ async function setup(
   const store = createStore(createInitialState());
   const download = vi.fn(async () => true);
   const copy = vi.fn(async () => true);
+  const watch = createFakeStorageWatch();
   const controller = createAppController(store, {
+    storageWatch: watch.service,
     cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
     tabs: createTabService(tabs.api, undefined),
     pageStorage: createPageStorageService(fakeScripting.api),
@@ -71,6 +74,7 @@ async function setup(
     session,
     download,
     copy,
+    watch,
     stop
   };
 }
@@ -608,5 +612,40 @@ describe('settings', () => {
     await vi.waitFor(() => expect(store.getState().timeline.length).toBeGreaterThan(100));
     controller.updateSettings({ timelineSize: 100 });
     expect(store.getState().timeline).toHaveLength(100);
+  });
+});
+
+describe('live storage', () => {
+  it('watches the open list and refreshes quietly when the page changes it', async () => {
+    const { store, controller, fakeScripting, watch } = await setup();
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    const tabId = store.getState().tab.id!;
+    expect(watch.state.watched).toBe(tabId);
+
+    fakeScripting.pageSet('local', 'cart', '3');
+    fakeScripting.pageSet('local', 'theme', 'light');
+    watch.trigger(tabId, 'localStorage');
+    watch.trigger(tabId, 'localStorage');
+    await vi.waitFor(() =>
+      expect(
+        store
+          .getState()
+          .storage.entries.map((e) => e.key)
+          .sort()
+      ).toEqual(['cart', 'theme', 'token'])
+    );
+    expect(store.getState().storage.status).toBe('ready');
+    expect(Object.keys(store.getState().storageChangedAt).sort()).toEqual(['cart', 'theme']);
+
+    // Another tab's signal, or the other area, is ignored.
+    fakeScripting.pageSet('local', 'ignored', '1');
+    watch.trigger(tabId + 1, 'localStorage');
+    watch.trigger(tabId, 'sessionStorage');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(store.getState().storage.entries.some((e) => e.key === 'ignored')).toBe(false);
+
+    controller.setScope('cookies');
+    expect(watch.state.watched).toBeNull();
   });
 });
