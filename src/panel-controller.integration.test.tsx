@@ -228,3 +228,46 @@ describe('side panel cookie flows', () => {
     expect(removeCalls[0]!.partitionKey).toEqual({ topLevelSite: 'https://example.com' });
   });
 });
+
+describe('value inspection', () => {
+  beforeEach(() => {
+    vi.stubGlobal('confirm', () => true);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }));
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    document.body.replaceWith(document.createElement('body'));
+    vi.unstubAllGlobals();
+  });
+
+  it('offers a JWT inspect button and opens the decoded payload', async () => {
+    const b64url = (text: string) => Buffer.from(text).toString('base64url');
+    const token = `${b64url('{"alg":"HS256","typ":"JWT"}')}.${b64url('{"sub":"user-7","plan":"pro"}')}.c2ln`;
+    const { cookies } = makeCookieJar([
+      { name: 'auth', value: token, domain: 'app.example.com', hostOnly: true },
+      { name: 'plain', value: 'hello', domain: 'app.example.com', hostOnly: true }
+    ]);
+    installChrome(cookies);
+    await mountPanel();
+    await vi.waitFor(() => expect(cardNames().sort()).toEqual(['auth', 'plain']));
+
+    expect(cardFor('plain').querySelector('.json-open-btn')).toBeNull();
+    const inspect = cardFor('auth').querySelector('.json-open-btn') as HTMLElement;
+    expect(inspect.textContent).toContain('JWT');
+
+    await act(async () => {
+      inspect.click();
+    });
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('auth JWT payload')
+    );
+    expect(document.getElementById('json-view-tree')?.textContent).toContain('"user-7"');
+  });
+});

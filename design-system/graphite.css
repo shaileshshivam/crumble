@@ -1,0 +1,127 @@
+/*
+ * Graphite: Crumble's design tokens.
+ *
+ * Cool neutrals, ink for primary actions, one ember accent for the brand
+ * mark, pins and focus. Status colours carry meaning only. Every text pair
+ * meets WCAG AA (4.5:1).
+ *
+ * Theme: follows the OS unless <html data-theme="light|dark"> overrides it,
+ * matching the existing theme toggle.
+ */
+
+:root {
+  --g-font-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --g-font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --g-radius-xs: 5px;
+  --g-radius-sm: 7px;
+  --g-radius-md: 10px;
+  --g-radius-lg: 12px;
+
+  --g-motion-fast: 120ms ease;
+  --g-motion-enter: 160ms ease-out;
+
+  --g-bg: #ffffff;
+  --g-raised: #ffffff;
+  --g-sunken: #f7f7f8;
+  --g-text: #111113;
+  --g-text-sub: #5e5e66;
+  --g-text-faint: #71717a;
+  --g-border: #eeeef0;
+  --g-border-strong: #e2e2e6;
+  --g-hover: #f6f6f7;
+  --g-active: #ededf0;
+  --g-ink: #111113;
+  --g-ink-text: #ffffff;
+  --g-accent: #ea580c;
+  --g-accent-text: #c2410c;
+  --g-danger: #dc2626;
+  --g-good: #15803d;
+  --g-good-bg: #f0faf3;
+  --g-warn-dot: #f59e0b;
+  --g-warn-text: #92400e;
+  --g-warn-bg: #fff7eb;
+  --g-tag-bg: #f2f2f4;
+  --g-shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.06);
+
+  --g-syn-key: #6d28d9;
+  --g-syn-string: #15803d;
+  --g-syn-number: #c2410c;
+  --g-syn-bool: #1d4ed8;
+  --g-syn-null: #71717a;
+  --g-syn-punct: #71717a;
+
+  --g-toast-bg: #111113;
+  --g-toast-text: #f5f5f6;
+  --g-toast-good: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --g-bg: #0d0d0f;
+    --g-raised: #161619;
+    --g-sunken: #151518;
+    --g-text: #ededef;
+    --g-text-sub: #a1a1aa;
+    --g-text-faint: #8b8b95;
+    --g-border: #202024;
+    --g-border-strong: #2b2b30;
+    --g-hover: #151518;
+    --g-active: #222227;
+    --g-ink: #ededef;
+    --g-ink-text: #0d0d0f;
+    --g-accent: #f97316;
+    --g-accent-text: #fb923c;
+    --g-danger: #f87171;
+    --g-good: #4ade80;
+    --g-good-bg: #0e1c13;
+    --g-warn-dot: #fbbf24;
+    --g-warn-text: #fcd34d;
+    --g-warn-bg: #1f1808;
+    --g-tag-bg: #1c1c20;
+    --g-shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --g-syn-key: #c4b5fd;
+    --g-syn-string: #86efac;
+    --g-syn-number: #fdba74;
+    --g-syn-bool: #93c5fd;
+    --g-syn-null: #8b8b95;
+    --g-syn-punct: #8b8b95;
+    --g-toast-bg: #ededef;
+    --g-toast-text: #0d0d0f;
+    --g-toast-good: #15803d;
+  }
+}
+
+:root[data-theme='dark'] {
+  --g-bg: #0d0d0f;
+  --g-raised: #161619;
+  --g-sunken: #151518;
+  --g-text: #ededef;
+  --g-text-sub: #a1a1aa;
+  --g-text-faint: #8b8b95;
+  --g-border: #202024;
+  --g-border-strong: #2b2b30;
+  --g-hover: #151518;
+  --g-active: #222227;
+  --g-ink: #ededef;
+  --g-ink-text: #0d0d0f;
+  --g-accent: #f97316;
+  --g-accent-text: #fb923c;
+  --g-danger: #f87171;
+  --g-good: #4ade80;
+  --g-good-bg: #0e1c13;
+  --g-warn-dot: #fbbf24;
+  --g-warn-text: #fcd34d;
+  --g-warn-bg: #1f1808;
+  --g-tag-bg: #1c1c20;
+  --g-shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --g-syn-key: #c4b5fd;
+  --g-syn-string: #86efac;
+  --g-syn-number: #fdba74;
+  --g-syn-bool: #93c5fd;
+  --g-syn-null: #8b8b95;
+  --g-syn-punct: #8b8b95;
+  --g-toast-bg: #ededef;
+  --g-toast-text: #0d0d0f;
+  --g-toast-good: #15803d;
+}

@@ -85,10 +85,9 @@ import { loadRedactionMode, redactValue, saveRedactionMode } from '../app/redact
 import { PALETTE_COMMANDS, searchPaletteCommands } from '../app/command-palette.js';
 import { routePaletteCommand } from '../app/command-routing.js';
 import { setupActiveTabRefreshListeners } from '../app/tab-refresh.js';
-import {
-    isTransientStorageBridgeErrorMessage,
-    parseJsonCandidate
-} from './panel-utils';
+import { isTransientStorageBridgeErrorMessage } from './panel-utils';
+import { decodeValue, primaryValueTag } from './lib/value-decoder';
+import { mountValueViewer } from './components/value/mount';
 
 let hasInitializedSidePanelApp = false;
 let initializeAttempts = 0;
@@ -363,6 +362,7 @@ export function initializeSidePanelApp() {
         let redactionEnabled = loadRedactionMode(localStorage);
         let commandPaletteVisible = false;
         let refreshGeneration = 0;
+        let unmountValueViewer = null;
 
         // --- Initialization ---
         loadPinnedCookies();
@@ -976,7 +976,7 @@ export function initializeSidePanelApp() {
             const storageInner = document.createElement('div');
             storageInner.className = 'cookie-inner';
             const storageValueDisplay = getDisplayValue(entry.value);
-            const storageJsonValue = parseJsonCandidate(entry.value, redactionEnabled);
+            const storageInspect = getInspectLabel(entry.value);
             const storageValueTitle = redactionEnabled ? 'Value is masked. Click to copy actual value' : 'Click to copy value';
             const displayOrigin = storageOrigin || currentDomain || 'Unknown';
             storageInner.innerHTML = `
@@ -990,7 +990,7 @@ export function initializeSidePanelApp() {
                 <span class="detail-pill"><strong>Area</strong> ${escapeHtml(activeScope)}</span>
             </div>
             <div class="cookie-value" title="${escapeHtml(storageValueTitle)}">${escapeHtml(storageValueDisplay)}</div>
-            ${storageJsonValue ? '<button class="json-open-btn" type="button" title="Open formatted JSON viewer">JSON</button>' : ''}
+            ${storageInspect ? `<button class="json-open-btn" type="button" title="Inspect decoded value">${escapeHtml(storageInspect)} ›</button>` : ''}
         `;
             storageItem.appendChild(storageInner);
 
@@ -1034,9 +1034,9 @@ export function initializeSidePanelApp() {
                     copyToClipboard(entry.value, 'Storage value copied!');
                 });
             }
-            if (jsonViewBtn && storageJsonValue) {
+            if (jsonViewBtn && storageInspect) {
                 jsonViewBtn.addEventListener('click', () => {
-                    showJsonViewerModal(`Storage Key: ${entry.key}`, storageJsonValue);
+                    showJsonViewerModal(entry.key, entry.value);
                 });
             }
             if (copyKeyBtn) copyKeyBtn.addEventListener('click', () => copyToClipboard(entry.key, 'Storage key copied!'));
@@ -1104,7 +1104,7 @@ export function initializeSidePanelApp() {
                 ? policyWarnings.map((warning) => warning.message).join(' ')
                 : 'No policy warnings.';
             const cookieValueDisplay = getDisplayValue(cookie.value);
-            const cookieJsonValue = parseJsonCandidate(cookie.value, redactionEnabled);
+            const cookieInspect = getInspectLabel(cookie.value);
             const cookieValueTitle = redactionEnabled ? 'Value is masked. Click to copy actual value' : 'Click to copy value';
 
             cookieInner.innerHTML = `
@@ -1126,7 +1126,7 @@ export function initializeSidePanelApp() {
                 </span>
             </div>
             <div class="cookie-value" title="${escapeHtml(cookieValueTitle)}">${escapeHtml(cookieValueDisplay)}</div>
-            ${cookieJsonValue ? '<button class="json-open-btn" type="button" title="Open formatted JSON viewer">JSON</button>' : ''}
+            ${cookieInspect ? `<button class="json-open-btn" type="button" title="Inspect decoded value">${escapeHtml(cookieInspect)} ›</button>` : ''}
         `;
 
             cookieItem.appendChild(cookieInner);
@@ -1171,9 +1171,9 @@ export function initializeSidePanelApp() {
                     copyToClipboard(cookie.value, 'Cookie value copied!');
                 });
             }
-            if (jsonViewBtn && cookieJsonValue) {
+            if (jsonViewBtn && cookieInspect) {
                 jsonViewBtn.addEventListener('click', () => {
-                    showJsonViewerModal(`Cookie: ${cookie.name}`, cookieJsonValue);
+                    showJsonViewerModal(cookie.name, cookie.value);
                 });
             }
             if (copyNameBtn) copyNameBtn.addEventListener('click', () => copyToClipboard(cookie.name, 'Cookie name copied!'));
@@ -1213,80 +1213,34 @@ export function initializeSidePanelApp() {
             return redactValue(value, redactionEnabled);
         }
 
-        function showJsonViewerModal(title, jsonValue) {
+        // Label for the card's inspect button, or null when decoding adds
+        // nothing (plain words, masked values).
+        function getInspectLabel(value) {
+            if (redactionEnabled || typeof value !== 'string' || value === '') return null;
+            const decoded = decodeValue(value);
+            const tag = primaryValueTag(decoded);
+            if (tag) return tag;
+            return decoded.hints.length > 0 ? 'Inspect' : null;
+        }
+
+        function showJsonViewerModal(name, rawValue) {
             if (!jsonViewModal || !jsonViewTitle || !jsonViewTree) return;
 
-            jsonViewTitle.textContent = `${title} (JSON)`;
+            if (unmountValueViewer) unmountValueViewer();
+            jsonViewTitle.textContent = name;
             jsonViewTree.innerHTML = '';
-            const rootList = document.createElement('ul');
-            rootList.className = 'json-tree-list';
-            rootList.appendChild(createJsonTreeNode('root', jsonValue, true, 0));
-            jsonViewTree.appendChild(rootList);
+            unmountValueViewer = mountValueViewer(jsonViewTree, { name, raw: rawValue });
             jsonViewModal.style.display = 'block';
         }
 
         function hideJsonViewerModal() {
             if (!jsonViewModal || !jsonViewTree) return;
             jsonViewModal.style.display = 'none';
+            if (unmountValueViewer) {
+                unmountValueViewer();
+                unmountValueViewer = null;
+            }
             jsonViewTree.innerHTML = '';
-        }
-
-        function createJsonTreeNode(label, value, isRoot = false, depth = 0) {
-            const node = document.createElement('li');
-            node.className = 'json-tree-node';
-
-            if (value !== null && typeof value === 'object') {
-                const isArray = Array.isArray(value);
-                const entries = isArray
-                    ? value.map((item, index) => [String(index), item])
-                    : Object.entries(value);
-
-                const details = document.createElement('details');
-                details.open = depth < 1 || entries.length <= 3;
-
-                const summary = document.createElement('summary');
-                const prefix = isRoot ? '' : `${label}: `;
-                summary.textContent = `${prefix}${isArray ? `Array(${entries.length})` : `Object(${entries.length})`}`;
-                details.appendChild(summary);
-
-                const children = document.createElement('ul');
-                children.className = 'json-tree-list';
-                entries.forEach(([entryLabel, entryValue]) => {
-                    children.appendChild(createJsonTreeNode(entryLabel, entryValue, false, depth + 1));
-                });
-                details.appendChild(children);
-                node.appendChild(details);
-                return node;
-            }
-
-            const keySpan = document.createElement('span');
-            keySpan.className = 'json-tree-key';
-            keySpan.textContent = isRoot ? 'value' : label;
-
-            const valueSpan = document.createElement('span');
-            valueSpan.className = 'json-tree-value';
-            valueSpan.textContent = formatJsonPrimitive(value);
-
-            node.appendChild(keySpan);
-            node.appendChild(document.createTextNode(': '));
-            node.appendChild(valueSpan);
-            return node;
-        }
-
-        function formatJsonPrimitive(value) {
-            if (typeof value === 'string') {
-                return `"${value}"`;
-            }
-
-            if (value === null) {
-                return 'null';
-            }
-
-            if (typeof value === 'undefined') {
-                return 'undefined';
-            }
-
-            return String(value);
         }
 
         function handleGlobalShortcut(event) {

@@ -226,7 +226,7 @@ export function AllModals() {
             {/* ── JSON Viewer Modal ────────────────────────────── */}
             <Modal
                 id="json-view-modal"
-                title="JSON Viewer"
+                title="Value"
                 titleId="json-view-title"
                 closeId="close-json-view-modal"
                 contentClassName="json-view-modal-content"

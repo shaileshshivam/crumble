@@ -1413,52 +1413,10 @@ select:focus {
   margin-top: 6px;
 }
 
-/* ── JSON Viewer ────────────────────────────────────────────── */
+/* ── Value viewer container (content: src/components/value) ── */
 
 .json-view-tree {
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  background: var(--ds-surface-header);
-  max-height: min(66vh, 620px);
-  overflow: auto;
-  padding: 12px;
-}
-
-.json-tree-list {
-  list-style: none;
-  margin: 0;
-  padding-left: 14px;
-}
-
-.json-tree-node {
-  margin: 4px 0;
-  color: var(--color-text-mono);
-  font-size: 12px;
-  font-family: var(--font-mono);
-}
-
-.json-tree-node summary {
-  cursor: pointer;
-  user-select: none;
-  color: var(--text-color);
-  font-weight: 600;
-  border-radius: 6px;
-  padding: 3px 6px;
-  margin: -3px -6px;
-  transition: var(--transition);
-}
-
-.json-tree-node summary:hover {
-  background: var(--hover-color);
-}
-
-.json-tree-key {
-  color: var(--primary-color);
-  font-weight: 700;
-}
-
-.json-tree-value {
-  color: var(--color-text-mono);
+  min-height: 0;
 }
 
 /* ── Toast / Copied Message ─────────────────────────────────── */
