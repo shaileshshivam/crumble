@@ -43,6 +43,11 @@ export function maskValue(value: string): string {
   return '•'.repeat(Math.min(24, Math.max(8, value.length || 8)));
 }
 
+/** What a partitioned cookie's partition means, for tooltips. */
+export function partitionHint(topLevelSite: string): string {
+  return `Partitioned: only sent when this site is embedded on ${topLevelSite.replace(/^https?:\/\//, '')}. Each top-level site gets its own copy.`;
+}
+
 /** Short label for a warning, sized for a list row tag. */
 export function shortIssue(code: string): string {
   switch (code) {

@@ -27,6 +27,7 @@ import {
   byteSize,
   cookieCopyFormats,
   explainIssue,
+  partitionHint,
   formatBytes,
   hostOf,
   longDate,
@@ -152,6 +153,7 @@ export function CookieDetail() {
   const controller = useController();
   const cookie = useAppState(selectSelectedCookie);
   const pins = useAppState((s) => s.cookiePins);
+  const tabUrl = useAppState((s) => s.tab.url);
   const [now] = useState(() => Date.now());
   // Keep showing the last version if the site deletes it while it's open.
   const [lastSeen, setLastSeen] = useState<Cookie | null>(cookie);
@@ -159,14 +161,17 @@ export function CookieDetail() {
   const shown = cookie ?? lastSeen;
   if (!shown) return null;
 
+  const gone = !cookie;
   const onCopied = (label: string) =>
     controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
   const pinned = isCookiePinned(pins, shown);
   const host = hostOf(shown);
   const partition = getCookiePartitionSite(shown);
   const issues = evaluateCookiePolicies(shown);
+  // Marking Secure is only safe when the site is on HTTPS; on an HTTP-only
+  // site the browser would stop sending the cookie.
+  const canMakeSecure = !shown.secure && tabUrl.startsWith('https:') && !gone;
   const expiresMs = shown.expirationDate ? shown.expirationDate * 1000 : null;
-  const gone = !cookie;
 
   return (
     <Sheet
@@ -238,7 +243,11 @@ export function CookieDetail() {
           {shown.secure ? <span className="p-tag">Secure</span> : null}
           {shown.httpOnly ? <span className="p-tag">HttpOnly</span> : null}
           <span className="p-tag">{shown.hostOnly ? 'Host-only' : 'Subdomains'}</span>
-          {partition ? <span className="p-tag">Partitioned</span> : null}
+          {partition ? (
+            <span className="p-tag" title={partitionHint(partition)}>
+              Partitioned
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -255,6 +264,18 @@ export function CookieDetail() {
                 <li key={issue.code}>{explainIssue(issue.code)}</li>
               ))}
             </ul>
+            {canMakeSecure ? (
+              <div className="p-banner-actions">
+                <button
+                  type="button"
+                  className="p-btn is-small"
+                  onClick={() => void controller.saveCookie({ ...shown, secure: true }, shown)}
+                >
+                  Mark Secure
+                </button>
+                <span>Undoable. The site may set it again without Secure.</span>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

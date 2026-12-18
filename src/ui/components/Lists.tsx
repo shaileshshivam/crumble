@@ -19,6 +19,7 @@ import {
   cookieKind,
   expiresSoon,
   explainIssue,
+  partitionHint,
   formatBytes,
   hostOf,
   shortExpiry,
@@ -153,7 +154,8 @@ export function CookieList() {
         const tag = valueTag(cookie.value);
         const tags: RowProps['tags'] = [];
         if (tag) tags.push({ label: tag });
-        if (getCookiePartitionSite(cookie)) tags.push({ label: 'Partitioned' });
+        const partition = getCookiePartitionSite(cookie);
+        if (partition) tags.push({ label: 'Partitioned', title: partitionHint(partition) });
         const issues = policyIssues(cookie);
         const [firstIssue] = issues;
         if (firstIssue) {

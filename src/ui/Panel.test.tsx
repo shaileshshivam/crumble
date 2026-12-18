@@ -340,5 +340,13 @@ describe('panel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Warnings/ }));
     expect(screen.getByText(/sends over plain HTTP/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^theme/ })).toBeNull();
+
+    // One-click fix on an HTTPS page, through the normal undoable save.
+    fireEvent.click(row('session_id'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Mark Secure' }));
+    });
+    await waitFor(() => expect(fakeCookies.find('session_id')[0]?.secure).toBe(true));
+    expect(await screen.findByText(/Saved “session_id”/)).toBeTruthy();
   });
 });
