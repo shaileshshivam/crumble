@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Crumble — Chrome extension for inspecting, editing, and managing cookies and web storage",
+  "description": "Crumble \u2014 Chrome extension for inspecting, editing, and managing cookies and web storage",
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build && npm run validate:build",
@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "validate:build": "node ./scripts/validate-extension-build.mjs",
-    "quality": "npm run lint && npm run test && npm run build"
+    "quality": "npm run lint && npm run test && npm run build",
+    "preview:ui": "vite --open /dev/preview.html"
   },
   "repository": {
     "type": "git",

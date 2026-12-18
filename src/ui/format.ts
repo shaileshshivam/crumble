@@ -52,6 +52,8 @@ export function shortExpiry(cookie: Cookie, nowMs: number): string {
   const seconds = cookie.expirationDate - nowMs / 1000;
   if (seconds <= 0) return 'Expired';
   const short: Record<string, string> = { year: 'yr', month: 'mo', day: 'd', hour: 'h', minute: 'min' };
+  // A year minus a few seconds should read "1 yr", not "12 mo".
+  if (seconds >= 350 * 24 * 3600) return `${Math.max(1, Math.round(seconds / (365 * 24 * 3600)))} yr`;
   for (const [unit, size] of UNITS) {
     if (seconds >= size) return `${Math.floor(seconds / size)} ${short[unit]}`;
   }
