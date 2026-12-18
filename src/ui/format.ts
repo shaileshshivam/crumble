@@ -43,17 +43,13 @@ export function maskValue(value: string): string {
   return '•'.repeat(Math.min(24, Math.max(8, value.length || 8)));
 }
 
-/** Two-word label for a warning, short enough for a list row tag. */
+/** Short label for a warning, sized for a list row tag. */
 export function shortIssue(code: string): string {
   switch (code) {
     case 'secure-missing':
       return 'Not Secure';
-    case 'httponly-missing':
-      return 'No HttpOnly';
     case 'samesite-none-insecure':
       return 'None needs Secure';
-    case 'samesite-missing':
-      return 'No SameSite';
     default:
       return code;
   }
@@ -173,13 +169,9 @@ function shellQuote(text: string): string {
 export function explainIssue(code: string): string {
   switch (code) {
     case 'secure-missing':
-      return 'Not marked Secure, so it is also sent over plain HTTP.';
-    case 'httponly-missing':
-      return 'Looks sensitive but page scripts can read it. Consider HttpOnly.';
+      return 'Not marked Secure, so the browser also sends it over unencrypted http:// connections to this site, where anyone on the network can read or change it.';
     case 'samesite-none-insecure':
-      return 'SameSite=None without Secure is rejected by browsers.';
-    case 'samesite-missing':
-      return 'SameSite isn’t set, so browsers fall back to Lax. Set it to say what you mean.';
+      return 'SameSite=None only works with Secure. Browsers reject this cookie when the site sets it.';
     default:
       return code;
   }

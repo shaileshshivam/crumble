@@ -11,7 +11,7 @@ export default defineConfig(({ command }) => ({
     // Source maps help debugging but would ship inside the extension package.
     sourcemap: command === 'serve' || process.env.SOURCEMAP === '1',
     target: 'es2022',
-    // Chrome 114+ supports modulepreload natively; the polyfill only adds a fetch().
+    // Chrome 123+ (our minimum) supports modulepreload natively; the polyfill only adds a fetch().
     modulePreload: { polyfill: false }
   }
 }));

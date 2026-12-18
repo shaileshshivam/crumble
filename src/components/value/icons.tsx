@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- static SVG icon components built by a small factory */
-import type { SVGProps } from 'react';
+import { useId, type SVGProps } from 'react';
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -114,11 +114,18 @@ export const SunIcon = path(
 export const MoonIcon = path('M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z');
 
 export function BrandMark({ size = 22 }: { size?: number }) {
+  const id = useId();
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={id} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="var(--g-brand-from)" />
+          <stop offset="1" stopColor="var(--g-brand-to)" />
+        </linearGradient>
+      </defs>
       <path
         d="M12 2a10 10 0 1 0 9.6 12.8A4 4 0 0 1 17 9.5 4 4 0 0 1 14.3 2.3 10 10 0 0 0 12 2Z"
-        fill="var(--g-accent)"
+        fill={`url(#${id})`}
       />
       <circle cx="8.5" cy="9" r="1.4" fill="var(--g-bg)" />
       <circle cx="13" cy="14.5" r="1.4" fill="var(--g-bg)" />

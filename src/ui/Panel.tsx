@@ -50,7 +50,7 @@ function CookieBody() {
     return filter === 'issues' ? (
       <>
         <p className="p-filter-hint">
-          These cookies could be safer. Hover a warning for details, or open the cookie.
+          Cookies the browser sends over plain HTTP, or will reject. Open one for details.
         </p>
         <CookieList />
       </>

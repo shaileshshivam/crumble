@@ -176,8 +176,7 @@ export function SiteBar() {
 
 const FILTER_HINTS: Partial<Record<CookieFilter, string>> = {
   session: 'Deleted when the browser closes',
-  issues:
-    'Cookies that could be safer: not Secure, readable by scripts while looking like a session token, or no SameSite',
+  issues: 'Not Secure on a public site, or SameSite=None without Secure',
   partitioned: 'Third-party cookies kept separate per top-level site (CHIPS)'
 };
 

@@ -104,7 +104,7 @@ npm run build
 
 ## 🎨 Design System: Graphite
 
-Cool neutrals, ink for primary actions and a single ember accent (`#EA580C`) for the brand mark, pins and focus. Status colours carry meaning only, and every text pair meets WCAG AA in light and dark. Type: Geist and Geist Mono, bundled locally. Tokens live in `design-system/graphite.css`; a test keeps stylesheets on tokens.
+Tinted cool neutrals, ink for primary actions and one iris accent for the brand mark, pins, links and focus. Colours are OKLCH, each token is a single `light-dark()` pair, and shadows are layered and tinted. Status colours carry meaning only. A test converts every text pair to sRGB and checks WCAG AA in both themes. Type: Geist and Geist Mono, bundled locally. Tokens live in `design-system/graphite.css`.
 
 ---
 

@@ -10,7 +10,6 @@ import {
   CheckIcon,
   BackIcon,
   LockIcon,
-  OkIcon,
   PinIcon,
   TrashIcon,
   WarnIcon
@@ -258,17 +257,7 @@ export function CookieDetail() {
             </ul>
           </div>
         </div>
-      ) : (
-        <div className="p-banner is-good">
-          <OkIcon size={15} />
-          <span>
-            <strong>Looks healthy.</strong>{' '}
-            {shown.httpOnly
-              ? 'Secure, HttpOnly and SameSite are set.'
-              : 'Secure and SameSite are set.'}
-          </span>
-        </div>
-      )}
+      ) : null}
 
       <div className="p-props">
         <Prop label="Domain" value={shown.domain} copy={shown.domain} mono onCopied={onCopied} />

@@ -3,7 +3,7 @@
   "name": "Crumble",
   "version": "1.0.0",
   "description": "Inspect, decode, edit and export cookies and web storage from the side panel. JWT and JSON values are readable and copyable.",
-  "minimum_chrome_version": "114",
+  "minimum_chrome_version": "123",
   "permissions": ["cookies", "tabs", "storage", "scripting", "sidePanel", "downloads"],
   "action": {
     "default_title": "Open Crumble",

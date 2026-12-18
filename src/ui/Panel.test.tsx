@@ -335,10 +335,10 @@ describe('panel', () => {
         sameSite: 'unspecified'
       });
     });
-    const tag = await within(row('session_id')).findByText('Not Secure +2');
-    expect(tag.getAttribute('title')).toMatch(/plain HTTP/);
+    const tag = await within(row('session_id')).findByText('Not Secure');
+    expect(tag.getAttribute('title')).toMatch(/unencrypted http/);
     fireEvent.click(screen.getByRole('button', { name: /Warnings/ }));
-    expect(screen.getByText(/These cookies could be safer/)).toBeTruthy();
+    expect(screen.getByText(/sends over plain HTTP/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^theme/ })).toBeNull();
   });
 });

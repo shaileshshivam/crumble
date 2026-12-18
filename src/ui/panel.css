@@ -20,14 +20,6 @@ body {
   color: var(--g-text);
   font: 400 13px/1.45 var(--g-font-sans);
   -webkit-font-smoothing: antialiased;
-  color-scheme: light dark;
-}
-
-:root[data-theme='light'] body {
-  color-scheme: light;
-}
-:root[data-theme='dark'] body {
-  color-scheme: dark;
 }
 
 button,
@@ -204,9 +196,7 @@ button:disabled {
 .p-segment > button.is-on {
   background: var(--g-bg);
   color: var(--g-text);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.06),
-    0 0 0 1px var(--g-border);
+  box-shadow: var(--g-shadow-sm);
 }
 
 .p-segment.is-small {
@@ -383,14 +373,14 @@ button:disabled {
   background: var(--g-hover);
 }
 
-/* Pinned rows: a faint ember wash and an edge bar, so the group reads as
+/* Pinned rows: a faint iris wash and an edge bar, so the group reads as
    one block above the rest without competing with selection or hover. */
 .p-row.is-pinned {
-  background: color-mix(in srgb, var(--g-accent) 6%, transparent);
+  background: color-mix(in oklch, var(--g-accent) 7%, transparent);
 }
 
 .p-row.is-pinned:hover {
-  background: color-mix(in srgb, var(--g-accent) 10%, transparent);
+  background: color-mix(in oklch, var(--g-accent) 11%, transparent);
 }
 
 .p-row.is-pinned::before {
@@ -957,7 +947,7 @@ kbd + kbd,
 .p-input:focus {
   outline: none;
   border-color: var(--g-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-accent) 18%, transparent);
+  box-shadow: var(--g-focus-ring);
 }
 
 .p-input.is-mono,
@@ -1416,7 +1406,7 @@ select.p-input {
   border-radius: 999px;
   background: var(--g-toast-bg);
   color: var(--g-toast-text);
-  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--g-shadow-toast);
   font: 400 12.5px/1.35 var(--g-font-sans);
 }
 
