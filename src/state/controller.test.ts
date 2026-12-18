@@ -15,7 +15,12 @@ import {
 } from '../test/fakes';
 import { createInitialState } from './app-state';
 import { createAppController } from './controller';
-import { selectFilterCounts, selectVisibleCookies, selectVisibleStorage } from './selectors';
+import {
+  selectCookieFlags,
+  selectFilterCounts,
+  selectVisibleCookies,
+  selectVisibleStorage
+} from './selectors';
 
 async function setup(
   cookies = [
@@ -433,5 +438,35 @@ describe('tool formats', () => {
       cookies: [{ name: 'sid' }],
       origins: [{ localStorage: expect.arrayContaining([{ name: 'theme', value: 'dark' }]) }]
     });
+  });
+});
+
+describe('quick toggles', () => {
+  it('flips pinned on/off values in place, undoably', async () => {
+    const { store, controller, fakeCookies, fakeScripting } = await setup([
+      makeCookie({ name: 'beta', domain: 'app.example.com', value: 'True' }),
+      makeCookie({ name: 'theme', domain: 'app.example.com', value: 'dark' })
+    ]);
+    const [beta] = fakeCookies.find('beta');
+    controller.toggleCookiePin(beta!);
+    await vi.waitFor(() =>
+      expect(selectCookieFlags(store.getState()).map((c) => c.name)).toEqual(['beta'])
+    );
+
+    await controller.toggleCookieFlag(beta!);
+    expect(fakeCookies.find('beta')[0]?.value).toBe('False');
+    expect(store.getState().selectedId).toBeNull();
+    expect(store.getState().notice).toMatchObject({
+      text: '“beta” off: True → False.',
+      reload: true
+    });
+    await controller.undo();
+    expect(fakeCookies.find('beta')[0]?.value).toBe('True');
+
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    await controller.saveStorageEntry('debug', '0', null, { select: false });
+    await controller.toggleStorageFlag({ key: 'debug', value: '0' });
+    expect(fakeScripting.local()).toMatchObject({ debug: '1' });
   });
 });

@@ -35,6 +35,8 @@
   --g-hover: light-dark(oklch(0.963 0.005 270), oklch(0.225 0.009 270));
   --g-active: light-dark(oklch(0.938 0.008 270), oklch(0.26 0.011 270));
   --g-tag-bg: light-dark(oklch(0.948 0.006 270), oklch(0.25 0.01 270));
+  /* Switch knob: light in both themes so an on switch reads as raised. */
+  --g-knob: light-dark(oklch(1 0 0), oklch(0.97 0.004 270));
   --g-border: light-dark(oklch(0.925 0.006 270), oklch(0.265 0.01 270));
   --g-border-strong: light-dark(oklch(0.87 0.009 270), oklch(0.32 0.012 270));
 

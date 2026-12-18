@@ -120,13 +120,21 @@ e2e checks:
 - A fresh Playwright browser with the exported state sends exactly the cookies Chrome sends and has the localStorage.
 - `curl -b cookies.txt` sends the same cookies.
 
-### M8. Quick toggles for flags 🟡
+### M8. Quick toggles for flags ✅
 
 Pinned cookies or storage keys whose value is boolean-like (`true/false`, `1/0`, `on/off`, `yes/no`) show as switches in a strip above the list. Flipping writes the matching opposite form, optionally reloads.
 
 Done when: toggling a localStorage flag updates the page and survives reopening the panel.
 
-### M9. Lock a value ⬜
+Shipped: pinned cookies and storage keys with on/off values appear as switches in a **Toggles** strip above the list.
+
+- Recognised pairs: true/false, 1/0, on/off, yes/no, enabled/disabled. Flipping keeps the spelling (TRUE → FALSE, Yes → No).
+- A flip stays in the list, without opening the cookie. It's undoable and offers Reload page.
+- Any on/off cookie or key also gets an **On/off** switch in its detail, with a hint to pin it.
+- New `--g-knob` token keeps the knob light in both themes.
+- The e2e test flips the test site's `flag` localStorage key and undoes it in the page.
+
+### M9. Lock a value 🟡
 
 Lock a cookie at its current value. While the panel is open, if the site changes or removes it, Crumble restores it and logs it in the timeline. Clear "Locked" marker; unlock from the row or detail. Locks are per cookie identity and persisted, but only enforced while the panel is open (stated in the UI).
 

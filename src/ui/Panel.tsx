@@ -14,6 +14,7 @@ import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
 import { ExportDialog } from './components/Export';
+import { FlagStrip } from './components/Flags';
 import {
   AccessBanner,
   EmptyState,
@@ -269,6 +270,7 @@ export function Panel() {
       {scope === 'cookies' ? <FilterChips /> : <div className="p-chips-gap" />}
       <main className="p-scroll">
         <AccessBanner />
+        <FlagStrip />
         {scope === 'cookies' ? <CookieBody /> : <StorageBody />}
       </main>
       <footer className="p-bottom">

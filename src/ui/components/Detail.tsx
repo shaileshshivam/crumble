@@ -23,6 +23,8 @@ import {
 } from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
+import { parseFlag } from '../../state/flags';
+import { Switch } from './Flags';
 import { COOKIE_MAX_BYTES, cookieBytes } from '../../state/sizes';
 import { checkCookie, explainRule, siteOf } from '../../state/send-check';
 import { registrableDomain } from '../../services/permissions';
@@ -168,6 +170,31 @@ function pageVerdict(cookie: Cookie, tabUrl: string, now: number) {
   };
 }
 
+/** Switch for an on/off value, with a pointer to the toggle strip. */
+function FlagControl({
+  value,
+  pinned,
+  onToggle
+}: {
+  value: string;
+  pinned: boolean;
+  onToggle(): void;
+}) {
+  const flag = parseFlag(value);
+  if (!flag) return null;
+  return (
+    <span className="p-flag-control">
+      <Switch on={flag.on} label={`Turn ${flag.on ? 'off' : 'on'}`} onToggle={onToggle} />
+      <span className="p-flag-control-text">
+        {flag.on ? 'On' : 'Off'}
+        <span className="p-faint">
+          {pinned ? ' · in the toggles above the list' : ' · pin it for a switch above the list'}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function CookieDetail() {
   const controller = useController();
   const cookie = useAppState(selectSelectedCookie);
@@ -301,6 +328,19 @@ export function CookieDetail() {
       ) : null}
 
       <div className="p-props">
+        {parseFlag(shown.value) && !gone ? (
+          <Prop
+            label="On/off"
+            value={
+              <FlagControl
+                value={shown.value}
+                pinned={pinned}
+                onToggle={() => void controller.toggleCookieFlag(shown)}
+              />
+            }
+            onCopied={onCopied}
+          />
+        ) : null}
         {thisPage ? (
           <Prop
             label="This page"
@@ -446,6 +486,19 @@ export function StorageDetail() {
         </span>
       </div>
       <div className="p-props">
+        {parseFlag(entry.value) ? (
+          <Prop
+            label="On/off"
+            value={
+              <FlagControl
+                value={entry.value}
+                pinned={pinned}
+                onToggle={() => void controller.toggleStorageFlag(entry)}
+              />
+            }
+            onCopied={onCopied}
+          />
+        ) : null}
         <Prop label="Area" value={area} onCopied={onCopied} />
         <Prop
           label="Origin"

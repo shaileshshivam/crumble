@@ -48,6 +48,7 @@ import {
   toPuppeteerCookies,
   type ExportFormat
 } from '../lib/cookie-formats';
+import { parseFlag } from './flags';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
   STORAGE_AREAS,
@@ -71,6 +72,13 @@ export interface Services {
 }
 
 export type ExportTarget = 'file' | 'clipboard';
+
+export interface SaveOptions {
+  /** Open the saved item (default true). Quick toggles leave the list as is. */
+  select?: boolean;
+  /** Replaces the default "Saved …" notice. */
+  message?: string;
+}
 
 export interface ImportResult {
   imported: number;
@@ -417,7 +425,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
    * partition) changes, the original is removed so editing never leaves a
    * duplicate behind, and its pin moves with it.
    */
-  async function saveCookie(record: CookieRecord, original: Cookie | null): Promise<boolean> {
+  async function saveCookie(
+    record: CookieRecord,
+    original: Cookie | null,
+    options: SaveOptions = {}
+  ): Promise<boolean> {
     try {
       const written = await cookieWrites.set(record);
       const renamed = original !== null && !isSameCookieIdentity(original, written);
@@ -433,12 +445,13 @@ export function createAppController(store: Store<AppState>, services: Services) 
         restore: original ? [original] : [],
         remove: !original || renamed ? [written] : []
       });
-      set({ selectedId: getCookieIdentityKey(written) });
+      if (options.select !== false) set({ selectedId: getCookieIdentityKey(written) });
       await refreshCookies();
-      notify(original ? `Saved “${record.name}”.` : `Added “${record.name}”.`, 'success', {
-        undoId,
-        reload: touchesPage([record])
-      });
+      notify(
+        options.message ?? (original ? `Saved “${record.name}”.` : `Added “${record.name}”.`),
+        'success',
+        { undoId, reload: touchesPage([record]) }
+      );
       return true;
     } catch (error) {
       fail(error, 'The cookie could not be saved.');
@@ -635,7 +648,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
   async function saveStorageEntry(
     key: string,
     value: string,
-    originalKey: string | null
+    originalKey: string | null,
+    options: SaveOptions = {}
   ): Promise<boolean> {
     const target = requireStorageTarget();
     if (!target) return false;
@@ -660,9 +674,12 @@ export function createAppController(store: Store<AppState>, services: Services) 
           remove: restore.some((entry) => entry.key === key) ? [] : [key]
         }
       });
-      set({ selectedId: key });
+      if (options.select !== false) set({ selectedId: key });
       await loadStorage(target.area);
-      notify(`Saved “${key}”.`, 'success', { undoId, reload: touchesPage([], true) });
+      notify(options.message ?? `Saved “${key}”.`, 'success', {
+        undoId,
+        reload: touchesPage([], true)
+      });
       return true;
     } catch (error) {
       fail(error, 'The value could not be saved.');
@@ -1027,6 +1044,28 @@ export function createAppController(store: Store<AppState>, services: Services) 
     );
   }
 
+  // ── quick toggles ──────────────────────────────────────────
+
+  /** Flips an on/off cookie value in place. Undoable, with Reload page. */
+  async function toggleCookieFlag(cookie: Cookie) {
+    const flag = parseFlag(cookie.value);
+    if (!flag) return;
+    await saveCookie({ ...cookie, value: flag.opposite }, cookie, {
+      select: false,
+      message: `“${cookie.name}” ${flag.on ? 'off' : 'on'}: ${cookie.value} → ${flag.opposite}.`
+    });
+  }
+
+  /** Flips an on/off storage value in place. Undoable, with Reload page. */
+  async function toggleStorageFlag(entry: StorageEntry) {
+    const flag = parseFlag(entry.value);
+    if (!flag) return;
+    await saveStorageEntry(entry.key, flag.opposite, entry.key, {
+      select: false,
+      message: `“${entry.key}” ${flag.on ? 'off' : 'on'}: ${entry.value} → ${flag.opposite}.`
+    });
+  }
+
   // ── settings ───────────────────────────────────────────────
 
   function clearTimeline() {
@@ -1129,6 +1168,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     reloadPage: guard(reloadPage),
     clearTimeline,
     markTimelineSeen,
+    toggleCookieFlag: guard(toggleCookieFlag),
+    toggleStorageFlag: guard(toggleStorageFlag),
     startRecording: guard(startRecording),
     stopRecording: guard(stopRecording),
     cancelRecording,

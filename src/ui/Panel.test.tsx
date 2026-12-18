@@ -526,4 +526,28 @@ describe('panel', () => {
     });
     expect(clipboard.at(-1)).toContain('\tfrom_curl\tyes');
   });
+
+  it('shows pinned on/off values as switches', async () => {
+    const { fakeCookies } = await renderPanel();
+    await act(async () => {
+      fakeCookies.external(makeCookie({ name: 'beta_ui', domain: 'app.example.com', value: 'on' }));
+    });
+    fireEvent.click(row('beta_ui'));
+    expect(screen.getByRole('switch', { name: 'Turn off' })).toBeTruthy();
+    expect(screen.getByText(/pin it for a switch above the list/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pin to top' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cookies' }));
+
+    const strip = await screen.findByRole('region', { name: 'Toggles' });
+    const toggle = within(strip).getByRole('switch', { name: 'beta_ui' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(fakeCookies.find('beta_ui')[0]?.value).toBe('off');
+    expect(
+      within(strip).getByRole('switch', { name: 'beta_ui' }).getAttribute('aria-checked')
+    ).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
+  });
 });

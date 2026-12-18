@@ -408,4 +408,29 @@ test.describe('with site access', () => {
     expect(header.split('; ').sort()).toEqual(chromeSends);
     rmSync(dir, { recursive: true, force: true });
   });
+
+  test('flips a pinned on/off value from the toggle strip', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await panel.getByRole('tab', { name: /Local/ }).click();
+    await row(panel, 'flag').click();
+    await panel.getByRole('button', { name: 'Pin to top' }).click();
+    await panel
+      .getByRole('button', { name: 'Local storage' })
+      .or(panel.locator('.p-back'))
+      .first()
+      .click();
+
+    const toggle = panel
+      .getByRole('region', { name: 'Toggles' })
+      .getByRole('switch', { name: 'flag' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('off');
+
+    // Undo from the toast puts it back in the page.
+    await panel.getByRole('button', { name: /Undo/ }).click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('on');
+  });
 });

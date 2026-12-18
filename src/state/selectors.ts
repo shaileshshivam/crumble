@@ -1,3 +1,4 @@
+import { parseFlag } from './flags';
 import {
   getCookieIdentityKey,
   isCookiePinned,
@@ -207,3 +208,25 @@ export function selectSelectedStorageEntry(state: AppState): StorageEntry | null
   if (state.scope === 'cookies' || !state.selectedId) return null;
   return state.storage.entries.find((entry) => entry.key === state.selectedId) ?? null;
 }
+
+/** Pinned cookies in view with an on/off value, for the toggle strip. */
+export const selectCookieFlags = createSelector(
+  (s: AppState) => [selectScopedCookies(s), s.cookiePins] as const,
+  (cookies, pins): Cookie[] =>
+    cookies
+      .filter((cookie) => isCookiePinned(pins, cookie) && parseFlag(cookie.value) !== null)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.domain.localeCompare(b.domain))
+);
+
+/** Pinned storage keys with an on/off value, for the toggle strip. */
+export const selectStorageFlags = createSelector(
+  (s: AppState) => [s.storage.entries, s.storage.area, s.storage.origin, s.storagePins] as const,
+  (entries, area, origin, pins): StorageEntry[] =>
+    entries
+      .filter(
+        (entry) =>
+          Boolean(pins[storagePinKey(area ?? '', origin, entry.key)]) &&
+          parseFlag(entry.value) !== null
+      )
+      .sort((a, b) => a.key.localeCompare(b.key))
+);
