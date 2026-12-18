@@ -507,4 +507,28 @@ test.describe('with site access', () => {
     await expect(row(panel, 'session')).toBeVisible();
     expect(await site.evaluate(() => localStorage.getItem('flag'))).toBe('on');
   });
+
+  test('power search filters by attributes and explains bad queries', async ({ openPanel }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'session')).toBeVisible();
+    const search = panel.getByRole('searchbox', { name: 'Search' });
+
+    await search.fill('is:httponly');
+    await expect(row(panel, 'session')).toBeVisible();
+    await expect(row(panel, 'plain')).toHaveCount(0);
+
+    await search.fill('session:no');
+    await expect(row(panel, 'prefs')).toBeVisible();
+    await expect(row(panel, 'session')).toHaveCount(0);
+
+    await search.fill('expires:soon');
+    await expect(panel.getByText(/“expires:soon” isn’t a time/)).toBeVisible();
+    await expect(row(panel, 'session')).toBeVisible();
+
+    await search.fill('-name:session -name:prefs');
+    await expect(row(panel, 'plain')).toBeVisible();
+    await expect(row(panel, 'session')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Remove not name:prefs' }).click();
+    await expect(search).toHaveValue('-name:session');
+  });
 });

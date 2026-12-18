@@ -1,9 +1,6 @@
 import { parseFlag } from './flags';
-import {
-  getCookieIdentityKey,
-  isCookiePinned,
-  cookieMatchesSearch
-} from '../../app/cookie-data.js';
+import { parseQuery } from './query';
+import { getCookieIdentityKey, isCookiePinned } from '../../app/cookie-data.js';
 import { isCookieInCurrentDomain } from '../../app/domain-context.js';
 import { evaluateCookiePolicies } from '../../app/policy-checks.js';
 import { registrableDomain } from '../services/permissions';
@@ -64,10 +61,11 @@ const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: tr
 export const selectVisibleCookies = createSelector(
   (s: AppState) => [selectScopedCookies(s), s.search, s.filter, s.cookiePins, s.siteMode] as const,
   (cookies, search, filter, pins, siteMode): Cookie[] => {
-    const term = search.trim().toLowerCase();
+    const query = search.trim() ? parseQuery(search) : null;
+    const nowMs = Date.now();
     const filtered = cookies.filter(
       (cookie) =>
-        (term === '' || cookieMatchesSearch(cookie, term)) && matchesFilter(cookie, filter, pins)
+        (!query || query.matchCookie(cookie, nowMs)) && matchesFilter(cookie, filter, pins)
     );
     const pinned = new Map(filtered.map((cookie) => [cookie, isCookiePinned(pins, cookie)]));
     const host = (cookie: Cookie) => cookie.domain.replace(/^\./, '');
@@ -185,16 +183,11 @@ export const selectVisibleStorage = createSelector(
   (s: AppState) =>
     [s.storage.entries, s.storage.area, s.storage.origin, s.search, s.storagePins] as const,
   (entries, area, origin, search, pins): StorageEntry[] => {
-    const term = search.trim().toLowerCase();
+    const query = search.trim() ? parseQuery(search) : null;
     const isPinned = (entry: StorageEntry) =>
       Boolean(pins[storagePinKey(area ?? '', origin, entry.key)]);
     return entries
-      .filter(
-        (entry) =>
-          term === '' ||
-          entry.key.toLowerCase().includes(term) ||
-          entry.value.toLowerCase().includes(term)
-      )
+      .filter((entry) => !query || query.matchEntry(entry))
       .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || a.key.localeCompare(b.key));
   }
 );
@@ -229,4 +222,16 @@ export const selectStorageFlags = createSelector(
           parseFlag(entry.value) !== null
       )
       .sort((a, b) => a.key.localeCompare(b.key))
+);
+
+/** The parsed search, for chips, errors and suggestions. */
+export const selectQuery = createSelector(
+  (s: AppState) => [s.search] as const,
+  (search) => parseQuery(search)
+);
+
+/** Sites in the cookie jar, for `site:` suggestions. */
+export const selectAllSites = createSelector(
+  (s: AppState) => [s.cookies] as const,
+  (cookies): string[] => [...new Set(cookies.map(siteOfCookie))].sort()
 );

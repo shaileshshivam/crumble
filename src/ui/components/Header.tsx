@@ -10,9 +10,17 @@ import {
   MoreIcon,
   MoonIcon,
   SearchIcon,
-  SunIcon
+  SunIcon,
+  CloseIcon
 } from '../../components/value/icons';
-import { selectFilterCounts, selectScopedCookies, selectSiteCount } from '../../state/selectors';
+import { pendingSite, removeToken } from '../../state/query';
+import {
+  selectAllSites,
+  selectFilterCounts,
+  selectQuery,
+  selectScopedCookies,
+  selectSiteCount
+} from '../../state/selectors';
 import type { CookieFilter, Scope } from '../../state/app-state';
 import { useAppState, useController } from '../app-context';
 import { useTheme } from '../theme';
@@ -88,8 +96,11 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
           type="search"
           aria-label="Search"
           placeholder={
-            scope === 'cookies' ? 'Search names, values, domains' : 'Search keys and values'
+            scope === 'cookies'
+              ? 'Search, or filter: site: type:jwt is:secure'
+              : 'Search, or filter: name: type:json'
           }
+          aria-describedby="p-query-help"
           value={search}
           onChange={(event) => controller.setSearch(event.target.value)}
           onKeyDown={(event) => {
@@ -112,6 +123,78 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
           ⌘K
         </button>
       </label>
+      <QueryBar inputRef={inputRef} />
+    </div>
+  );
+}
+
+const MAX_SITE_SUGGESTIONS = 6;
+
+/** Filter chips, problems with the query, and `site:` suggestions. */
+function QueryBar({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }) {
+  const controller = useController();
+  const search = useAppState((s) => s.search);
+  const scope = useAppState((s) => s.scope);
+  const query = useAppState(selectQuery);
+  const sites = useAppState(selectAllSites);
+  const typing = scope === 'cookies' ? pendingSite(search) : null;
+  const suggestions =
+    typing === null
+      ? []
+      : sites
+          .filter((site) => site.includes(typing) && site !== typing)
+          .slice(0, MAX_SITE_SUGGESTIONS);
+  const set = (next: string) => {
+    controller.setSearch(next);
+    inputRef.current?.focus();
+  };
+  const ignored = scope !== 'cookies' ? query.cookieOnly : [];
+  if (!query.chips.length && !query.errors.length && !suggestions.length) return null;
+  return (
+    <div className="p-query" id="p-query-help">
+      {suggestions.length ? (
+        <div className="p-query-row" role="group" aria-label="Sites">
+          {suggestions.map((site) => (
+            <button
+              key={site}
+              type="button"
+              className="p-query-suggest"
+              onClick={() => set(`${search.replace(/site:[^\s"]*$/i, `site:${site}`)} `)}
+            >
+              {site}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {query.chips.length ? (
+        <ul className="p-query-row" aria-label="Filters">
+          {query.chips.map((chip) => (
+            <li
+              key={chip.raw}
+              className={`p-query-chip${chip.negated ? ' is-not' : ''}${ignored.includes(chip.raw) ? ' is-ignored' : ''}`}
+            >
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${chip.label}`}
+                onClick={() => set(removeToken(search, chip.raw))}
+              >
+                <CloseIcon size={11} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {query.errors.map((error) => (
+        <p key={error} className="p-query-error" role="status">
+          {error}
+        </p>
+      ))}
+      {ignored.length ? (
+        <p className="p-query-note">
+          {ignored.join(', ')} only {ignored.length === 1 ? 'applies' : 'apply'} to cookies.
+        </p>
+      ) : null}
     </div>
   );
 }

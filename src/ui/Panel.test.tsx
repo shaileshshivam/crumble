@@ -590,4 +590,36 @@ describe('panel', () => {
     expect(fakeCookies.find('elsewhere')).toHaveLength(1);
     expect(screen.getByText(/Fresh visit on example\.com: cleared/)).toBeTruthy();
   });
+
+  it('filters with query syntax, shows chips and explains mistakes', async () => {
+    await renderPanel();
+    const search = screen.getByRole('searchbox', { name: 'Search' });
+    fireEvent.change(search, { target: { value: 'type:jwt' } });
+    expect(row('auth')).toBeTruthy();
+    expect(screen.queryByText('theme')).toBeNull();
+    const filters = screen.getByRole('list', { name: 'Filters' });
+    expect(within(filters).getByText('type:jwt')).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole('button', { name: 'Remove type:jwt' }));
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(row('theme')).toBeTruthy();
+
+    // A typo explains itself, and the rest of the query still applies.
+    fireEvent.change(search, { target: { value: 'nmae:x is:httponly' } });
+    expect(screen.getByText('Unknown filter “nmae:”. Did you mean “name:”?')).toBeTruthy();
+    expect(row('auth')).toBeTruthy();
+    expect(screen.queryByText('theme')).toBeNull();
+  });
+
+  it('suggests sites while typing site:', async () => {
+    await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'All sites' }));
+    const search = screen.getByRole('searchbox', { name: 'Search' });
+    fireEvent.change(search, { target: { value: 'site:oth' } });
+    const sites = screen.getByRole('group', { name: 'Sites' });
+    fireEvent.click(within(sites).getByRole('button', { name: 'other.com' }));
+    expect((search as HTMLInputElement).value).toBe('site:other.com ');
+    expect(row('elsewhere')).toBeTruthy();
+    expect(screen.queryByText('auth')).toBeNull();
+  });
 });

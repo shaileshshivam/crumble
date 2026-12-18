@@ -161,13 +161,22 @@ Shipped: **Fresh visit on site…** and **Log out of site…** in ⋯ and ⌘K. 
 - One undo restores everything, including both storage areas, and the toast offers Reload page.
 - The e2e test checks both presets on the test site, and that after a fresh visit the page sends no cookies.
 
-### M11. Power search 🟡
+### M11. Power search ✅
 
 Query syntax with chips: `site:`, `name:`, `value:`, `secure:yes|no`, `httponly`, `session`, `partitioned`, `type:jwt|json|url|base64`, `expires:<1d`, `size:>1kb`. Plain words still search names, values and domains. Typing `site:` suggests sites.
 
 Done when: every operator has tests, and invalid queries explain themselves instead of matching nothing.
 
-### M12. Smarter editing ⬜
+Shipped: one parser (src/state/query.ts) feeds the cookie and storage lists. Every filter in the spec works, plus `samesite:`, `is:…`, `-` to exclude, `*`/`?` wildcards and quoted phrases.
+
+- **Chips:** each filter shows as a chip under the search box, with × to remove it. Excluded filters are struck through.
+- **Suggestions:** typing `site:` suggests sites from the cookie jar.
+- **Mistakes explain themselves:** unknown filters suggest the nearest one ("Did you mean name:?"), and bad values list the valid ones. The bad token is ignored, so the rest still filters. A filter still being typed raises no error.
+- **Storage:** in Local and Session, cookie-only filters are dimmed with a note saying so.
+- README has a filter reference.
+- Tests: unit tests for every operator and error, panel chip, typo and suggestion tests, and an e2e run on the test site.
+
+### M12. Smarter editing 🟡
 
 Editor gains: formatted JSON editing with validation; one-click URL and Base64 encode/decode; expiry presets (+1h, +1d, +30d, session); JWT payload editing, re-encoded and clearly labelled as unsigned or keeping the original (now invalid) signature, for testing.
 

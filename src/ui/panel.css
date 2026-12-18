@@ -2340,3 +2340,89 @@ button.p-tl-name:hover {
 .p-reset-keep {
   margin-top: 4px;
 }
+
+/* ── Power search ─────────────────────────────────────────── */
+
+.p-query {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.p-query-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.p-query-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 2px 0 8px;
+  border-radius: 999px;
+  background: var(--g-accent-soft);
+  color: var(--g-accent-text);
+  font: 500 11.5px/1 var(--g-font-mono);
+}
+
+.p-query-chip.is-not {
+  background: var(--g-tag-bg);
+  color: var(--g-text);
+  text-decoration: line-through;
+  text-decoration-color: var(--g-text-faint);
+}
+
+.p-query-chip.is-ignored {
+  opacity: 0.55;
+}
+
+.p-query-chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.p-query-chip button:hover {
+  background: color-mix(in oklch, currentColor 14%, transparent);
+}
+
+.p-query-suggest {
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--g-border);
+  border-radius: 999px;
+  background: var(--g-raised);
+  color: var(--g-text);
+  font: 400 12px/1 var(--g-font-sans);
+  cursor: pointer;
+}
+
+.p-query-suggest:hover,
+.p-query-suggest:focus-visible {
+  border-color: var(--g-border-strong);
+}
+
+.p-query-error,
+.p-query-note {
+  margin: 0;
+  font: 400 12px/1.4 var(--g-font-sans);
+}
+
+.p-query-error {
+  color: var(--g-warn-text);
+}
+
+.p-query-note {
+  color: var(--g-text-faint);
+}

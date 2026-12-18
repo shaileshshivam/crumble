@@ -126,6 +126,24 @@ For the panel pinned to one tab (handy next to a page in a full window): open `c
 
 ---
 
+## 🔎 Search filters
+
+Plain words match names, values and domains (all words must match). Add filters, and put `-` in front of one to exclude what it matches.
+
+| Filter                                                  | Matches                                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `site:github.com`                                       | cookies for that site (suggestions appear as you type)                                                    |
+| `name:_ga*` · `value:dark`                              | name or value; `*` and `?` work as wildcards                                                              |
+| `type:jwt`                                              | `jwt`, `json`, `url`, `base64`, `query`, `timestamp`, `uuid`, `number`, `boolean`, `hex`, `text`, `empty` |
+| `is:secure` `is:httponly` `is:session` `is:partitioned` | that attribute; or `secure:no` etc.                                                                       |
+| `samesite:none`                                         | `strict`, `lax`, `none`, `unset`                                                                          |
+| `expires:<1d` · `expires:>30d`                          | time left (`s`, `m`, `h`, `d`, `w`, `mo`, `y`)                                                            |
+| `size:>1kb`                                             | name plus value size in bytes (`b`, `kb`, `mb`)                                                           |
+
+Quotes keep spaces: `value:"two words"`. A mistyped filter says what's wrong and is ignored, so the rest of the search still applies. In Local and Session, only `name:`, `value:`, `type:` and `size:` apply.
+
+---
+
 ## ⌨️ Shortcuts
 
 | Key             | Action                                                                |
