@@ -15,6 +15,7 @@ import type { Store } from '../core/store';
 import { applyCookieChanges, type Cookie, type CookieRecord, type CookieService } from '../services/cookies';
 import type { PageStorageService, StorageArea, StorageEntry } from '../services/page-storage';
 import { MAX_UNDO, type Persistence, type ProfileRecord, type UndoEntry } from '../services/persistence';
+import { grantedPermissions, type PermissionService } from '../services/permissions';
 import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
 import { selectScopedCookies, storagePinKey } from './selectors';
@@ -24,6 +25,8 @@ export interface Services {
   tabs: TabService;
   pageStorage: PageStorageService;
   persistence: Persistence;
+  /** Optional host access; defaults to everything granted. */
+  permissions?: PermissionService;
   /** Saves JSON to a file; resolves false when the user cancels. */
   download(filename: string, data: unknown): Promise<boolean>;
   copy(text: string): Promise<boolean>;
@@ -45,6 +48,7 @@ export type AppController = ReturnType<typeof createAppController>;
 
 export function createAppController(store: Store<AppState>, services: Services) {
   const now = services.now ?? (() => Date.now());
+  const permissions = services.permissions ?? grantedPermissions;
   const get = store.getState;
   const set = store.setState;
   let noticeSeq = 0;
@@ -69,12 +73,19 @@ export function createAppController(store: Store<AppState>, services: Services) 
 
   // ── loading ────────────────────────────────────────────────
 
+  async function refreshAccess() {
+    const access = await permissions.check(get().tab.url);
+    set({ access });
+    return access;
+  }
+
   async function refreshTab() {
     const tab = await services.tabs.getActiveTab();
     const previous = get().tab;
     const storeChanged = previous.cookieStoreId !== tab.cookieStoreId;
     const siteChanged = previous.origin !== tab.origin || previous.id !== tab.id;
     set({ tab, ...(siteChanged ? { selectedId: null } : {}) });
+    if (siteChanged || get().access === null) await refreshAccess();
     if (storeChanged || get().cookiesStatus === 'idle') await refreshCookies();
     if (siteChanged && get().scope !== 'cookies') await loadStorage(get().scope as StorageArea);
   }
@@ -151,11 +162,32 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const stopTabs = services.tabs.onActiveTabChanged(() => {
       void refreshTab();
     });
+    const stopPermissions = permissions.onChanged(() => {
+      void afterAccessChange();
+    });
 
     return () => {
       stopCookies();
       stopTabs();
+      stopPermissions();
     };
+  }
+
+  async function afterAccessChange() {
+    await refreshAccess();
+    await refreshCookies();
+    const area = get().storage.area;
+    if (get().scope !== 'cookies' && area) await loadStorage(area);
+  }
+
+  /** Asks Chrome for access to this site or all sites (needs a click). */
+  async function requestAccess(scope: 'site' | 'all'): Promise<boolean> {
+    const granted = await permissions.request(scope, get().tab.url);
+    if (granted) {
+      await afterAccessChange();
+      notify(scope === 'all' ? 'Crumble can now read all sites.' : `Crumble can now read ${get().tab.domain}.`, 'success');
+    }
+    return granted;
   }
 
   // ── view state ─────────────────────────────────────────────
@@ -584,6 +616,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     start,
     refreshTab,
     refreshCookies,
+    refreshAccess,
+    requestAccess,
     loadStorage,
     setScope,
     setSiteMode,

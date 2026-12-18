@@ -8,7 +8,8 @@ import { createPersistence } from '../services/persistence';
 import { createTabService } from '../services/tabs';
 import { createInitialState } from '../state/app-state';
 import { createAppController } from '../state/controller';
-import { createFakeCookies, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import { createFakeCookies, createFakePermissions, createFakeScripting, createFakeTabs, createMemoryArea, immediate, makeCookie } from '../test/fakes';
+import { createPermissionService } from '../services/permissions';
 import { AppProvider } from './context';
 import { Panel } from './Panel';
 
@@ -32,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function renderPanel() {
+async function renderPanel(options: { granted?: string[] } = {}) {
   const fakeCookies = createFakeCookies([
     makeCookie({ name: 'auth', domain: 'app.example.com', value: JWT, secure: true, httpOnly: true }),
     makeCookie({ name: 'theme', domain: '.example.com', value: 'dark', expirationDate: 4_000_000_000, secure: true }),
@@ -42,12 +43,14 @@ async function renderPanel() {
     0: { origin: 'https://app.example.com', local: [{ key: 'prefs', value: '{"dense":true}' }] }
   });
   const download = vi.fn(async () => true);
+  const permissions = createFakePermissions(options.granted ?? ['<all_urls>']);
   const store = createStore(createInitialState());
   const controller = createAppController(store, {
     cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
     tabs: createTabService(createFakeTabs().api, undefined),
     pageStorage: createPageStorageService(fakeScripting.api),
     persistence: createPersistence(createMemoryArea(), createMemoryArea()),
+    permissions: createPermissionService(permissions.api),
     download,
     copy: async (text) => {
       clipboard.push(text);
@@ -62,7 +65,7 @@ async function renderPanel() {
   await act(async () => {
     await controller.start();
   });
-  return { store, controller, fakeCookies, fakeScripting, download };
+  return { store, controller, fakeCookies, fakeScripting, download, permissions };
 }
 
 const rowNames = () => [...document.querySelectorAll('.p-row-name')].map((el) => el.textContent);
@@ -206,5 +209,16 @@ describe('panel', () => {
     expect(document.activeElement).toBe(row('theme'));
     fireEvent.keyDown(document.activeElement!, { key: 'c' });
     await waitFor(() => expect(clipboard).toContain('dark'));
+  });
+
+  it('asks for site access when the site isn’t allowed yet', async () => {
+    const { permissions } = await renderPanel({ granted: [] });
+    expect(screen.getByText('Allow Crumble to read app.example.com?')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Allow on this site' }));
+    });
+    expect(permissions.requests).toEqual([['*://*.example.com/*']]);
+    await waitFor(() => expect(screen.queryByText(/Allow Crumble to read/)).toBeNull());
+    expect(await screen.findByText('Crumble can now read app.example.com.')).toBeTruthy();
   });
 });

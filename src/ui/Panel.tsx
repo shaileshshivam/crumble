@@ -9,7 +9,7 @@ import { FilterChips, ScopeTabs, SearchField, SiteBar, TopBar } from './componen
 import { CookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
-import { EmptyState, ErrorState, FrameNote, ListSkeleton, Toast } from './components/Status';
+import { AccessBanner, EmptyState, ErrorState, FrameNote, ListSkeleton, Toast } from './components/Status';
 import './panel.css';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -26,6 +26,7 @@ function CookieBody() {
   const filtered = useAppState((s) => s.search !== '' || s.filter !== 'all');
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
+  const access = useAppState((s) => s.access);
 
   if (status === 'loading' || status === 'idle') return <ListSkeleton />;
   if (status === 'error') return <ErrorState text={error ?? 'Cookies could not be read.'} onRetry={() => void controller.refreshCookies()} />;
@@ -45,6 +46,7 @@ function CookieBody() {
       />
     );
   }
+  if (access && !access.site && tab.isWebPage && siteMode === 'site') return null;
   if (!tab.isWebPage && siteMode === 'site') {
     return (
       <EmptyState
@@ -68,9 +70,12 @@ function StorageBody() {
   const storage = useAppState((s) => s.storage);
   const visible = useAppState((s) => selectVisibleStorage(s).length);
   const search = useAppState((s) => s.search);
+  const access = useAppState((s) => s.access);
 
   if (storage.status === 'loading' || storage.status === 'idle') return <ListSkeleton />;
   if (storage.status === 'error') {
+    // The access banner above already explains missing permission.
+    if (access && !access.site) return null;
     return <ErrorState text={storage.error ?? 'Storage could not be read.'} onRetry={() => storage.area && void controller.loadStorage(storage.area)} />;
   }
   return (
@@ -184,7 +189,10 @@ export function Panel() {
       <ScopeTabs />
       <SiteBar />
       {scope === 'cookies' ? <FilterChips /> : <div className="p-chips-gap" />}
-      <main className="p-scroll">{scope === 'cookies' ? <CookieBody /> : <StorageBody />}</main>
+      <main className="p-scroll">
+        <AccessBanner />
+        {scope === 'cookies' ? <CookieBody /> : <StorageBody />}
+      </main>
       <footer className="p-bottom">
         <span className="p-keys" aria-hidden="true">
           <kbd>↑↓</kbd>move <kbd>↵</kbd>open <kbd>C</kbd>copy <kbd>/</kbd>search

@@ -1407,3 +1407,46 @@ select.p-input {
     transition: none;
   }
 }
+
+/* ── Site access ──────────────────────────────────────────── */
+
+.p-access {
+  margin: 8px 12px;
+  padding: 12px;
+  display: flex;
+  gap: 10px;
+  border-radius: var(--g-radius-lg);
+  border: 1px solid var(--g-border-strong);
+  background: var(--g-sunken);
+  color: var(--g-text-sub);
+  font: 400 12.5px/1.45 var(--g-font-sans);
+}
+
+.p-access > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--g-accent-text);
+}
+
+.p-access-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.p-access-text strong {
+  color: var(--g-text);
+  font-weight: 600;
+}
+
+.p-access-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.p-access.is-compact {
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 12px;
+}

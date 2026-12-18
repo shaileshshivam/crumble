@@ -13,9 +13,6 @@
         "sidePanel",
         "downloads"
     ],
-    "host_permissions": [
-        "<all_urls>"
-    ],
     "action": {
         "default_title": "Open Crumble",
         "default_icon": {
@@ -34,5 +31,17 @@
         "16": "icons/icon16.png",
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
+    },
+    "optional_host_permissions": [
+        "<all_urls>"
+    ],
+    "commands": {
+        "_execute_action": {
+            "suggested_key": {
+                "default": "Alt+Shift+C",
+                "mac": "Alt+Shift+C"
+            },
+            "description": "Open Crumble"
+        }
     }
 }

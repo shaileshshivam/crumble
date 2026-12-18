@@ -208,3 +208,27 @@ export function createFakeTabs(tab: Partial<chrome.tabs.Tab> = {}) {
 
 /** Runs queued animation-frame callbacks immediately (for batching tests). */
 export const immediate = (flush: () => void) => flush();
+
+/** chrome.permissions with a mutable grant list. */
+export function createFakePermissions(initial: string[] = [], options: { userAccepts?: boolean } = {}) {
+  const granted = new Set(initial);
+  const listeners = new Set<() => void>();
+  const matches = (pattern: string) => granted.has('<all_urls>') || granted.has(pattern);
+  const requests: string[][] = [];
+  return {
+    granted,
+    requests,
+    api: {
+      contains: async (p: chrome.permissions.Permissions) => (p.origins ?? []).every(matches),
+      request: async (p: chrome.permissions.Permissions) => {
+        requests.push(p.origins ?? []);
+        if (options.userAccepts === false) return false;
+        (p.origins ?? []).forEach((origin) => granted.add(origin));
+        listeners.forEach((listener) => listener());
+        return true;
+      },
+      onAdded: { addListener: (cb: () => void) => listeners.add(cb), removeListener: (cb: () => void) => listeners.delete(cb) },
+      onRemoved: { addListener: (cb: () => void) => listeners.add(cb), removeListener: (cb: () => void) => listeners.delete(cb) }
+    }
+  };
+}

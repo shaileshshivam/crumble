@@ -8,38 +8,27 @@ A Chrome extension that puts complete browser storage management at your fingert
 
 ## ✨ Features
 
-### Cookie Management
-- **View all cookies** for the current domain or across all domains
-- **Search & filter** cookies by name, value, domain, or path
-- **Edit** any cookie field: name, value, domain, path, expiration, flags (Secure, HttpOnly, Host-only, SameSite); renaming replaces the original
-- **Partitioned (CHIPS) cookies** are listed, labelled with their top-level site, and kept partitioned on edit, restore and import
-- **Accurate current-domain view** — follows browser rules for host-only vs. domain cookies
-- **Pin** favorite cookies so they always appear at the top
-- **Copy** name, value, or full JSON with one click
-- **JSON Viewer** — expand and browse complex JSON cookie values in a tree view
+### Read any value
+- **Decodes what cookies actually hold**: JWT (header, payload, expiry, unverified-signature note), JSON, form-encoded pairs, and values wrapped in URL encoding, base64/base64url, quotes, Express `j:`/`s:` or Rails `--digest` signing
+- **Tree, highlighted JSON and raw views**, with readable dates for `exp`/`iat`/`nbf` and timestamps found inside ids
+- **Copy anything**: every row, any subtree, a key, a `"key": value` entry, or its JSONPath / jq / JS path. A cookie copies as `name=value`, a `Cookie:` header, `Set-Cookie`, cURL or JSON
 
-### Web Storage (localStorage & sessionStorage)
-- **Browse** all keys/values for the current domain
-- **Edit** storage entries inline
-- **Delete** individual keys
-- **Pin** frequently-used keys
+### Cookies
+- **This site or all sites**, following browser rules for host-only, domain and partitioned (CHIPS) cookies, plus the right cookie store in incognito
+- **Live**: changes made by the page appear immediately and briefly highlight
+- **Filters** with counts: pinned, session, issues, partitioned
+- **Edit with validation** that catches what browsers silently reject (`__Host-`/`__Secure-` prefixes, `SameSite=None` or partitioned without Secure, past expiry)
+- **Plain-language issue notes** (missing Secure, HttpOnly on sensitive names, unset SameSite)
 
-### Bulk Operations
-- **Bulk Delete** — delete all filtered, session-only, or non-pinned cookies with a dry-run preview and typed confirmation
-- **Undo** — restore the last bulk delete via automatic snapshots
-- **Import/Export** — import cookies from a JSON file or pasted JSON; export to a file (all cookies, filtered, or current domain) or copy to clipboard
+### Web storage
+- localStorage and sessionStorage for the page, read on demand (no script runs in pages you don't inspect), including embedded frames
 
-### Profile Snapshots
-- **Save** a named snapshot of your current cookies + storage entries
-- **Compare** the current state against a saved profile to see what changed
-- **Export/Import** profiles as portable JSON files — share environments with your team
-
-### Developer Experience
-- **⌘K Command Palette** — quick access to all actions via keyboard
-- **Value Masking** — toggle redaction for sensitive cookie values during screenshares
-- **Dark/Light/System Theme** — automatic theme detection or manual override
-- **Policy Checks** — security warnings on cookies missing Secure or SameSite flags
-- **Responsive** — adapts to any side panel width, from narrow to wide
+### Safety and workflow
+- **Undo** for edits, deletes, imports and profile changes (last 10, kept in memory only)
+- **Bulk delete** of what's shown, session cookies or unpinned cookies, with a preview
+- **Import/export** to a file or the clipboard; one import box detects cookies, storage or a profile
+- **Profiles**: save a site's cookies and storage, apply them later to switch accounts or restore a test state, compare with now, share as JSON
+- **Mask values** for screen sharing; light, dark or follow-system theme
 
 ---
 
@@ -61,7 +50,8 @@ npm install
 ### Development
 
 ```bash
-npm run dev
+npm run dev          # extension dev build (load dist/ unpacked)
+npm run preview:ui   # panel in a normal tab with fake data
 ```
 
 ### Build
@@ -84,66 +74,37 @@ npm run build
 ## 📁 Project Structure
 
 ```
-├── app/                      # Core business logic (plain JS)
-│   ├── cookie-data.js        # Cookie parsing, sorting, filtering
-│   ├── cookie-transfer.js    # Import/export serialization
-│   ├── bulk-delete-plan.js   # Bulk delete planning & confirmation
-│   ├── delete-snapshot.js    # Undo/restore snapshot storage
-│   ├── profile-store.js      # Profile CRUD & persistence
-│   ├── profile-diff.js       # Profile comparison logic
-│   ├── profile-schema.js     # Profile validation (Zod)
-│   ├── pagination.js         # Pagination state management
-│   ├── redaction.js          # Value masking
-│   ├── policy-checks.js      # Cookie security policy analysis
-│   ├── storage-bridge.js     # localStorage/sessionStorage access
-│   ├── storage-view.js       # Storage entry formatting
-│   ├── storage-mutation.js   # Storage CRUD operations
-│   ├── storage-transfer.js   # Storage import/export
-│   ├── domain-context.js     # Domain detection & validation
-│   └── command-routing.js    # Command palette routing
-├── src/                      # React UI layer
-│   ├── components/           # Reusable React components
-│   │   ├── Header.tsx        # Logo, controls, search, actions
-│   │   ├── ScopeTabs.tsx     # Cookies / Storage / Session tabs
-│   │   ├── CookieListPanel.tsx
-│   │   ├── Footer.tsx
-│   │   ├── Dropdown.tsx      # Outside-click dismissal
-│   │   ├── Modal.tsx         # Unified sheet modal
-│   │   └── AllModals.tsx     # All modal definitions
-│   ├── App.tsx               # Root component + theme logic
-│   ├── panel-controller.ts   # Imperative DOM controller
-│   ├── background.ts         # Service worker
-│   ├── content-script.ts     # Content script for storage
-│   └── theme-init.ts         # CSP-safe FOUC prevention
-├── design-system/
-│   └── tokens.css            # Design tokens
-├── styles.css                # Global styles
-├── manifest.json             # Chrome Extension manifest v3
-└── vite.config.ts            # Vite + CRXJS config
+├── app/                 # Pure cookie/profile logic (JS + JSDoc, type-checked)
+├── src/
+│   ├── core/store.ts    # Tiny external store + memoized selectors
+│   ├── services/        # Chrome API wrappers: cookies, page storage
+│   │                    # (scripting), persistence, tabs, permissions
+│   ├── state/           # AppState, selectors, controller (every action)
+│   ├── lib/             # Value decoder, value tree, JSON highlighting
+│   ├── components/value # Value viewer, tree, copy button, icons
+│   ├── ui/              # Panel: header, lists, detail, editors,
+│   │                    # dialogs, command palette, panel.css
+│   ├── test/fakes.ts    # In-memory Chrome APIs for tests and preview
+│   └── background.ts    # Opens the side panel
+├── dev/preview.html     # The real panel with fake data (npm run preview:ui)
+├── design-system/graphite.css   # Design tokens
+└── manifest.json
 ```
 
 ---
 
-## 🎨 Design System
+## 🎨 Design System: Graphite
 
-| Token | Light | Dark | Usage |
-|---|---|---|---|
-| Brand | `#4E8A64` | `#6BB280` | Primary actions |
-| Blue | `#4A7ADB` | `#6B9AE8` | Data operations |
-| Purple | `#7C5DBF` | `#9B7DE0` | Profiles |
-| Danger | `#D06050` | `#E07B6E` | Delete actions |
-| Amber | `#D09840` | `#E0B050` | Warnings |
-
-**Typography**: Inter (UI) · JetBrains Mono (values)
+Cool neutrals, ink for primary actions and a single ember accent (`#EA580C`) for the brand mark, pins and focus. Status colours carry meaning only, and every text pair meets WCAG AA in light and dark. Type: Geist and Geist Mono, bundled locally. Tokens live in `design-system/graphite.css`; a test keeps stylesheets on tokens.
 
 ---
 
 ## 🧪 Testing
 
 ```bash
-npm test            # Run all 92 tests
-npm run test:watch  # Watch mode
-npm run quality     # Lint + test + build
+npm test             # Unit, service, controller and panel tests
+npm run preview:ui   # The panel in a normal tab with fake Chrome data
+npm run quality      # Lint + test + type-check + build
 ```
 
 ---
@@ -152,23 +113,31 @@ npm run quality     # Lint + test + build
 
 | Key | Action |
 |---|---|
-| `⌘K` / `Ctrl+K` | Command Palette |
-| `Escape` | Close modals/dropdowns |
+| `Alt+Shift+C` | Open Crumble (change in `chrome://extensions/shortcuts`) |
+| `⌘K` / `Ctrl+K` | Command palette |
+| `/` | Search |
+| `↑` `↓` · `↵` | Move through rows · open |
+| `C` | Copy the focused row's value (in the value tree: `C` value, `P` path) |
+| `N` · `R` | New cookie or key · reload |
+| `1` `2` `3` | Cookies · Local · Session |
+| `⌘Z` / `Ctrl+Z` | Undo |
+| `Esc` | Back / close |
 
 ---
 
 ## 🔐 Permissions
 
+Crumble asks for site access only when you use it on a site. Install-time permissions don't include reading websites.
+
 | Permission | Reason |
 |---|---|
-| `cookies` | Read/write/delete cookies |
-| `tabs` | Detect active tab domain |
-| `activeTab` | Access current page context |
-| `storage` | Persist preferences and profiles |
-| `scripting` | Inject content script for web storage |
-| `sidePanel` | Render UI in Chrome side panel |
-| `downloads` | Export cookies/profiles as JSON |
-| `<all_urls>` | Access cookies across all domains |
+| `cookies` | Read, write and delete cookies (for sites you've allowed) |
+| `tabs`, `activeTab` | Know which page the panel is for |
+| `scripting` | Read and edit that page's web storage on request |
+| `storage` | Keep pins, profiles and settings; undo history in session memory |
+| `sidePanel` | Show the panel |
+| `downloads` | Save exports |
+| `<all_urls>` *(optional)* | Requested per site, or for all sites, from the panel |
 
 ---
 

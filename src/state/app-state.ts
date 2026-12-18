@@ -1,6 +1,7 @@
 import type { Cookie } from '../services/cookies';
 import type { FrameStorage, StorageArea, StorageEntry } from '../services/page-storage';
 import type { ProfileRecord, Settings, UndoEntry } from '../services/persistence';
+import type { SiteAccess } from '../services/permissions';
 import type { ActiveTab } from '../services/tabs';
 
 export type Scope = 'cookies' | StorageArea;
@@ -40,6 +41,8 @@ export interface StorageState {
 export interface AppState {
   ready: boolean;
   tab: ActiveTab;
+  /** Host access for the current site; null until checked. */
+  access: SiteAccess | null;
 
   cookies: Cookie[];
   cookiesStatus: LoadStatus;
@@ -80,6 +83,7 @@ export function createInitialState(): AppState {
   return {
     ready: false,
     tab: EMPTY_TAB,
+    access: null,
     cookies: [],
     cookiesStatus: 'idle',
     cookiesError: null,

@@ -2,6 +2,7 @@ import { createStore } from '../core/store';
 import { copyText } from '../lib/clipboard';
 import { createCookieService } from '../services/cookies';
 import { createPageStorageService, type ScriptingApi } from '../services/page-storage';
+import { createPermissionService } from '../services/permissions';
 import { createPersistence, migrateLegacy } from '../services/persistence';
 import { createStoreIdResolver, createTabService } from '../services/tabs';
 import { createInitialState } from '../state/app-state';
@@ -53,6 +54,7 @@ export function createChromeServices(): Services {
     tabs: createTabService(chrome.tabs, chrome.windows, createStoreIdResolver(() => chrome.cookies.getAllCookieStores())),
     pageStorage: createPageStorageService(chrome.scripting as unknown as ScriptingApi),
     persistence: createPersistence(chrome.storage.local, chrome.storage.session ?? null),
+    permissions: createPermissionService(chrome.permissions),
     download: downloadJson,
     copy: copyText
   };

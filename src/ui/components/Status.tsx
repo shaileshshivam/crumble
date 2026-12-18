@@ -121,3 +121,48 @@ export function FrameNote() {
     </details>
   );
 }
+
+/**
+ * Shown when Crumble may not read the current site (optional host
+ * permissions), or when "All sites" can only list allowed sites.
+ */
+export function AccessBanner() {
+  const controller = useController();
+  const access = useAppState((s) => s.access);
+  const tab = useAppState((s) => s.tab);
+  const siteMode = useAppState((s) => s.siteMode);
+  const scope = useAppState((s) => s.scope);
+  if (!access || !tab.isWebPage) return null;
+
+  if (!access.site) {
+    return (
+      <div className="p-access" role="region" aria-label="Site access">
+        <LockIcon size={15} />
+        <div className="p-access-text">
+          <strong>Allow Crumble to read {tab.domain}?</strong>
+          <span>Needed to see its {scope === 'cookies' ? 'cookies' : 'storage'}. You can change this any time in Chrome.</span>
+          <div className="p-access-actions">
+            <button type="button" className="p-btn is-primary is-small" onClick={() => void controller.requestAccess('site')}>
+              Allow on this site
+            </button>
+            <button type="button" className="p-btn is-small" onClick={() => void controller.requestAccess('all')}>
+              All sites
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!access.all && siteMode === 'all' && scope === 'cookies') {
+    return (
+      <div className="p-access is-compact">
+        <span>Showing only sites you’ve allowed.</span>
+        <button type="button" className="p-link-btn" onClick={() => void controller.requestAccess('all')}>
+          Allow all sites
+        </button>
+      </div>
+    );
+  }
+  return null;
+}
