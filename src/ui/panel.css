@@ -387,6 +387,38 @@ button:disabled {
   background: var(--g-hover);
 }
 
+/* Pinned rows: a faint ember wash and an edge bar, so the group reads as
+   one block above the rest without competing with selection or hover. */
+.p-row.is-pinned {
+  background: color-mix(in srgb, var(--g-accent) 6%, transparent);
+}
+
+.p-row.is-pinned:hover {
+  background: color-mix(in srgb, var(--g-accent) 10%, transparent);
+}
+
+.p-row.is-pinned::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--g-accent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.p-row.is-pinned + .p-row.is-pinned {
+  margin-top: 2px;
+}
+
+/* A little air where the pinned group ends. */
+.p-row.is-pinned + .p-row:not(.is-pinned) {
+  margin-top: 8px;
+}
+
 .p-row-flash {
   position: absolute;
   inset: 0;

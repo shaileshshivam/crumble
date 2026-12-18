@@ -76,7 +76,7 @@ interface RowProps {
 
 const Row = memo(function Row(props: RowProps) {
   return (
-    <li className="p-row" data-id={props.id}>
+    <li className={props.pinned ? 'p-row is-pinned' : 'p-row'} data-id={props.id}>
       {props.changedAt !== undefined ? (
         <span key={props.changedAt} className="p-row-flash" aria-hidden="true" />
       ) : null}
