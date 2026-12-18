@@ -485,4 +485,18 @@ describe('panel', () => {
     fireEvent.click(within(sheet).getByRole('radio', { name: 'Embedded on another site' }));
     expect(within(sheet).getByRole('textbox', { name: 'Page that embeds it' })).toBeTruthy();
   });
+
+  it('shows sizes against the browser limits', async () => {
+    await renderPanel();
+    fireEvent.click(row('theme'));
+    expect(screen.getByText('9 B of 4.0 KB limit')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Size and limits' }));
+    const sheet = await screen.findByRole('region', { name: 'Size and limits' });
+    // auth=<JWT>; theme=dark on https://app.example.com/home
+    expect(within(sheet).getByText(/2 cookies on requests to app\.example\.com/)).toBeTruthy();
+    const sites = within(sheet).getByRole('region', { name: 'Sites' });
+    expect(within(sites).getByText('example.com')).toBeTruthy();
+    expect(within(sites).getByText('This site')).toBeTruthy();
+    expect(within(sheet).getAllByRole('meter').length).toBeGreaterThan(3);
+  });
 });

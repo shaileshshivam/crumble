@@ -299,4 +299,33 @@ test.describe('with site access', () => {
     await expect(notSent).toContainText('Domain shop.crumble.test doesn’t cover app.crumble.test');
     await expect(notSent).toContainText('Secure, but the URL is not HTTPS');
   });
+
+  test('sizes the Cookie header exactly as Chrome sends it', async ({
+    openPanel,
+    site,
+    context
+  }) => {
+    await context.addCookies([
+      {
+        name: 'unicode',
+        value: encodeURIComponent('🍪 crumbs'),
+        domain: 'app.crumble.test',
+        path: '/'
+      }
+    ]);
+    const panel = await openPanel();
+    await expect(row(panel, 'unicode')).toBeVisible();
+    const request = site.waitForRequest((r) => r.isNavigationRequest());
+    await site.reload();
+    const sent = (await (await request).headerValue('cookie')) ?? '';
+
+    await panel.getByRole('button', { name: 'More actions' }).click();
+    await panel.getByRole('menuitem', { name: 'Size and limits…' }).click();
+    const note = panel.getByRole('region', { name: 'This page' }).locator('.p-size-note');
+    const shown = Number(
+      (await note.textContent())?.match(/([\d,]+) of 8,192 bytes/)?.[1]?.replace(/,/g, '')
+    );
+    expect(shown).toBe(Buffer.byteLength(sent));
+    await expect(note).toContainText(`${sent.split('; ').length} cookies`);
+  });
 });

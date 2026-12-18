@@ -23,6 +23,7 @@ import {
 } from '../../state/selectors';
 import type { Cookie } from '../../services/cookies';
 import { useAppState, useController } from '../app-context';
+import { COOKIE_MAX_BYTES, cookieBytes } from '../../state/sizes';
 import { checkCookie, explainRule, siteOf } from '../../state/send-check';
 import { registrableDomain } from '../../services/permissions';
 import { siteOfCookie } from '../../state/selectors';
@@ -349,7 +350,20 @@ export function CookieDetail() {
         ) : null}
         <Prop
           label="Size"
-          value={formatBytes(byteSize(shown.name + shown.value))}
+          value={
+            <span className="p-page-verdict">
+              <span>
+                {formatBytes(cookieBytes(shown))} of {formatBytes(COOKIE_MAX_BYTES)} limit
+              </span>
+              <button
+                type="button"
+                className="p-link-btn is-inline"
+                onClick={() => controller.open({ kind: 'sizes' })}
+              >
+                Size and limits
+              </button>
+            </span>
+          }
           onCopied={onCopied}
         />
         {shown.storeId && shown.storeId !== '0' ? (

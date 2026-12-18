@@ -12,6 +12,7 @@ import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
 import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
+import { SizeSheet } from './components/Sizes';
 import {
   AccessBanner,
   EmptyState,
@@ -173,6 +174,8 @@ function Overlays() {
       return <RecordingSheet />;
     case 'send-check':
       return <SendCheckSheet />;
+    case 'sizes':
+      return <SizeSheet />;
     default:
       return null;
   }

@@ -214,6 +214,13 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       run: () => controller.open({ kind: 'send-check' })
     },
     {
+      id: 'sizes',
+      label: 'Size and limits…',
+      section: 'Actions',
+      inMenu: true,
+      run: () => controller.open({ kind: 'sizes' })
+    },
+    {
       id: 'activity',
       label: 'Activity…',
       section: 'Actions',

@@ -82,17 +82,25 @@ Shipped: **Will it be sent?…** (in ⋯ and ⌘K, and from a cookie's new **Thi
 - Unpartitioned cookies on cross-site embeds are tagged "third-party", because they go only if the browser allows third-party cookies, which Crumble can't read.
 - The e2e test checks the sent set against Chrome's `cookies.getAll({ url })` for three URLs.
 
-### M6. Size and limits 🟡
+### M6. Size and limits ✅
 
 Size per cookie (name + value bytes), per site, and the `Cookie` header for the current page. Facts only: over 4096 bytes per cookie (browser drops it), more than 180 cookies on a domain (browser evicts the oldest), header approaching common server limits (shown as information, with the size).
 
 Done when: sizes match the bytes in the header Chrome sends on the e2e site.
 
+Shipped: **Size and limits…** (in ⋯ and ⌘K, and from a cookie's **Size** line, which now reads "N B of 4.0 KB limit").
+
+- **This page:** the `Cookie` header's bytes and cookie count, against 8,192 bytes, the common one-header limit in nginx and Apache. Labelled as information.
+- **Largest cookies:** each with its share of the 4,096-byte limit.
+- **Sites:** bytes and "N of 180 cookies", with the largest cookie.
+- Browser limits are stated as facts. Chrome refuses over-limit cookies when they're set, so the useful fact is how close each cookie is.
+- The e2e test checks the header byte count against the header Chrome actually sends, including a multi-byte value.
+
 ---
 
 ## Phase B: work faster
 
-### M7. Formats developers use ⬜
+### M7. Formats developers use 🟡
 
 Export and import: Playwright `storageState` (cookies + localStorage per origin), Netscape `cookies.txt`, Puppeteer cookie JSON. Copy as `fetch()` beside cURL. Auto-detect on import.
 
