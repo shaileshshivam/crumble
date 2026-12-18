@@ -215,4 +215,42 @@ test.describe('with site access', () => {
     await expect(items.nth(1)).toContainText('cart');
     await expect(items.nth(1)).not.toContainText('by Crumble');
   });
+
+  test('records what the page changes and restores the start', async ({ openPanel, site }) => {
+    const panel = await openPanel();
+    await expect(row(panel, 'plain')).toBeVisible();
+    await panel.getByRole('button', { name: 'More actions' }).click();
+    await panel.getByRole('menuitem', { name: 'Record changes' }).click();
+    await expect(panel.getByText(/Recording from/)).toBeVisible();
+
+    // What a sign-in might do.
+    await site.evaluate(() => {
+      document.cookie = 'auth_token=abc123; path=/';
+      document.cookie = 'plain=; path=/; max-age=0';
+      localStorage.setItem('user', '{"id":7}');
+    });
+    await expect(row(panel, 'auth_token')).toBeVisible();
+    await panel.getByRole('button', { name: 'Stop' }).click();
+
+    const sheet = panel.getByRole('region', { name: 'Recording' });
+    const cookies = sheet.getByRole('list', { name: 'Cookies changes' });
+    await expect(cookies.getByRole('listitem').filter({ hasText: 'auth_token' })).toContainText(
+      'Added'
+    );
+    await expect(cookies.getByRole('listitem').filter({ hasText: 'plain' })).toContainText(
+      'Removed'
+    );
+    await expect(sheet.getByRole('list', { name: 'localStorage changes' })).toContainText('user');
+
+    await sheet.getByRole('button', { name: 'Restore start…' }).click();
+    await sheet.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(panel.getByRole('status').filter({ hasText: 'Restored' })).toBeVisible();
+    const state = await site.evaluate(() => ({
+      cookie: document.cookie,
+      user: localStorage.getItem('user')
+    }));
+    expect(state.cookie).toContain('plain=hello');
+    expect(state.cookie).not.toContain('auth_token=');
+    expect(state.user).toBeNull();
+  });
 });

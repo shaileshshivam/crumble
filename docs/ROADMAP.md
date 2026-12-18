@@ -53,13 +53,22 @@ Done when: logging in on a test site shows each cookie the server set, in order,
 
 Shipped: **Activity** (clock button in the header, with a dot for unseen changes; also in ⋯ and ⌘K). Entries are Added, Changed (which fields, old → new value), Removed, Expired and Evicted. Each is tagged "by Crumble" when Crumble made it. Re-sets with nothing different are skipped. You can filter to this site or all sites, Copy JSON, and Clear. A name opens the cookie. Values follow masking. The log stays in memory, capped at 500 entries.
 
-### M4. Record and compare 🟡
+### M4. Record and compare ✅
 
 **Record** takes a snapshot of cookies and the current page's storage; **Stop** shows the diff: added, removed, changed (value and attributes), for cookies, localStorage and sessionStorage. Save a recording as a profile; restore the "before" state (undoable).
 
 Done when: record → log in → stop shows exactly what login changed.
 
-### M5. Will this cookie be sent? ⬜
+Shipped: **Record changes** (in ⋯ and ⌘K) snapshots all readable cookies plus the page's localStorage and sessionStorage, and shows a red recording bar with a timer, Stop and Cancel. Stop opens **What changed**:
+
+- Added, changed (which fields, old → new) and removed items for cookies and both storage areas.
+- Filter to this site or all sites.
+- Storage is compared only when the tab stayed on the same origin; otherwise the sheet says so.
+- **Copy JSON**, **Save as profile…**, and **Restore start…** (confirm; undoable as one step, covering cookies and storage together).
+- **Last recording…** in ⌘K reopens it.
+- In memory only.
+
+### M5. Will this cookie be sent? 🟡
 
 For a URL (default: current page) and request kind (same-site navigation, cross-site navigation, cross-site subresource), list cookies that are sent and those that aren't, each with the browser rule that excludes it: domain, path, Secure on http, SameSite, partition, expired. Pure function over the cookie list; no network.
 

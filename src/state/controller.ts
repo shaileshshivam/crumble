@@ -31,6 +31,7 @@ import {
   MAX_UNDO,
   type Persistence,
   type ProfileRecord,
+  type StorageUndo,
   type UndoEntry
 } from '../services/persistence';
 import {
@@ -42,6 +43,13 @@ import type { TabService } from '../services/tabs';
 import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
 import { selectScopedCookies, siteOfCookie, storagePinKey } from './selectors';
 import { appendTimeline, timelineEntries } from './timeline';
+import {
+  STORAGE_AREAS,
+  compareSnapshots,
+  storageDiffCount,
+  type CookieDiff,
+  type Snapshot
+} from './recording';
 
 export interface Services {
   cookies: CookieService;
@@ -361,11 +369,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
     for (const cookie of entry.restore) {
       await cookieWrites.set(cookie).catch(() => (failed += 1));
     }
-    if (entry.storage) {
-      const { tabId, area } = entry.storage;
+    for (const storage of entry.storage ? [entry.storage].flat() : []) {
+      const { tabId, area } = storage;
       try {
-        for (const key of entry.storage.remove) await services.pageStorage.remove(tabId, area, key);
-        for (const item of entry.storage.set)
+        for (const key of storage.remove) await services.pageStorage.remove(tabId, area, key);
+        for (const item of storage.set)
           await services.pageStorage.set(tabId, area, item.key, item.value);
       } catch {
         failed += 1;
@@ -795,6 +803,145 @@ export function createAppController(store: Store<AppState>, services: Services) 
     return diffProfileState(profile, await currentProfileState());
   }
 
+  // ── record and compare ─────────────────────────────────────
+
+  async function readFrameQuietly(
+    area: StorageArea
+  ): Promise<{ origin: string; entries: StorageEntry[] }> {
+    const { tab } = get();
+    if (tab.id === null || !tab.isWebPage) return { origin: '', entries: [] };
+    try {
+      const [frame] = await services.pageStorage.read(tab.id, area);
+      return frame ? { origin: frame.origin, entries: frame.entries } : { origin: '', entries: [] };
+    } catch {
+      return { origin: '', entries: [] };
+    }
+  }
+
+  async function takeSnapshot(): Promise<Snapshot> {
+    await refreshCookies();
+    const [local, session] = await Promise.all([
+      readFrameQuietly('localStorage'),
+      readFrameQuietly('sessionStorage')
+    ]);
+    const { tab } = get();
+    return {
+      at: now(),
+      site: registrableDomain(tab.domain.toLowerCase()),
+      tabId: tab.id,
+      origin: local.origin && local.origin === session.origin ? local.origin : '',
+      cookies: get().cookies,
+      localStorage: local.entries,
+      sessionStorage: session.entries
+    };
+  }
+
+  /** Remembers cookies and page storage now, to compare against on stop. */
+  async function startRecording() {
+    const before = await takeSnapshot();
+    set({ recording: before });
+    notify('Recording. Use the site, then press Stop to see what changed.');
+  }
+
+  function cancelRecording() {
+    set({ recording: null });
+  }
+
+  /** Compares now with the start, and opens the result. */
+  async function stopRecording() {
+    const before = get().recording;
+    if (!before) return;
+    const after = await takeSnapshot();
+    set({
+      recording: null,
+      recordingResult: compareSnapshots(before, after),
+      overlay: { kind: 'recording' }
+    });
+  }
+
+  /**
+   * Puts the given cookie changes (and the page's storage, when still on the
+   * same page) back to how they were at the start. Undoable.
+   */
+  async function restoreRecording(cookies: CookieDiff, includeStorage: boolean) {
+    const result = get().recordingResult;
+    if (!result) return;
+    let failed = 0;
+    const restore: CookieRecord[] = [];
+    const remove: CookieRecord[] = [];
+    for (const cookie of cookies.added) {
+      try {
+        await cookieWrites.remove(cookie);
+        restore.push(cookie);
+      } catch {
+        failed += 1;
+      }
+    }
+    for (const cookie of cookies.removed) {
+      try {
+        remove.push(await cookieWrites.set(cookie));
+      } catch {
+        failed += 1;
+      }
+    }
+    for (const { before, after } of cookies.changed) {
+      try {
+        await cookieWrites.set(before);
+        restore.push(after);
+      } catch {
+        failed += 1;
+      }
+    }
+
+    const storageUndo: StorageUndo[] = [];
+    const { tab } = get();
+    if (includeStorage && tab.id !== null) {
+      for (const area of STORAGE_AREAS) {
+        const diff = result[area];
+        if (!diff || !storageDiffCount(diff)) continue;
+        const current = await readFrameQuietly(area);
+        if (current.origin !== result.before.origin || tab.id !== result.before.tabId) {
+          failed += storageDiffCount(diff);
+          continue;
+        }
+        try {
+          for (const entry of diff.added)
+            await services.pageStorage.remove(tab.id, area, entry.key);
+          for (const entry of diff.removed)
+            await services.pageStorage.set(tab.id, area, entry.key, entry.value);
+          for (const change of diff.changed)
+            await services.pageStorage.set(tab.id, area, change.key, change.before);
+          storageUndo.push({
+            tabId: tab.id,
+            area,
+            set: [
+              ...diff.added,
+              ...diff.changed.map((change) => ({ key: change.key, value: change.after }))
+            ],
+            remove: diff.removed.map((entry) => entry.key)
+          });
+        } catch {
+          failed += 1;
+        }
+      }
+    }
+
+    const undoId = await pushUndo({
+      label: 'Restored the recording’s start',
+      restore,
+      remove,
+      ...(storageUndo.length ? { storage: storageUndo } : {})
+    });
+    await refreshCookies();
+    if (get().storage.area) await loadStorage(get().storage.area as StorageArea);
+    set({ overlay: null });
+    notify(
+      `Restored the state from the start${failed ? `, ${failed} item${failed === 1 ? '' : 's'} skipped` : ''}.`,
+      failed ? 'error' : 'success',
+      { undoId, reload: touchesPage([...restore, ...remove], storageUndo.length > 0) }
+    );
+  }
+
   // ── settings ───────────────────────────────────────────────
 
   function clearTimeline() {
@@ -896,6 +1043,10 @@ export function createAppController(store: Store<AppState>, services: Services) 
     reloadPage: guard(reloadPage),
     clearTimeline,
     markTimelineSeen,
+    startRecording: guard(startRecording),
+    stopRecording: guard(stopRecording),
+    cancelRecording,
+    restoreRecording: guard(restoreRecording),
     setMask,
     setGroupBySite,
     setSiteSort,

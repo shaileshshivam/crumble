@@ -334,3 +334,59 @@ it('diffs Crumble’s edit even when the change event arrives after the refresh'
     cookie: { value: 'new' }
   });
 });
+
+describe('record and compare', () => {
+  it('compares cookies and page storage, restores the start, and undoes that', async () => {
+    const { store, controller, fakeCookies, fakeScripting } = await setup();
+    await controller.startRecording();
+    expect(store.getState().recording?.site).toBe('example.com');
+
+    fakeCookies.external(makeCookie({ name: 'fresh', domain: 'app.example.com', value: '1' }));
+    const [sid] = fakeCookies.find('sid');
+    fakeCookies.external({ ...sid!, value: 'logged-in' });
+    fakeCookies.externalRemove(fakeCookies.find('pref')[0]!);
+    fakeCookies.external(makeCookie({ name: 'elsewhere', domain: 'other.com', value: 'x' }));
+    controller.setScope('localStorage');
+    await vi.waitFor(() => expect(store.getState().storage.status).toBe('ready'));
+    await controller.saveStorageEntry('token', 'new', 'token');
+
+    await controller.stopRecording();
+    const result = store.getState().recordingResult!;
+    expect(store.getState()).toMatchObject({ recording: null, overlay: { kind: 'recording' } });
+    expect(result.cookies.added.map((c) => c.name).sort()).toEqual(['elsewhere', 'fresh']);
+    expect(result.cookies.removed.map((c) => c.name)).toEqual(['pref']);
+    expect(result.cookies.changed.map((c) => c.after.value)).toEqual(['logged-in']);
+    expect(result.localStorage?.changed).toEqual([
+      { key: 'token', before: '{"a":1}', after: 'new' }
+    ]);
+
+    // Restore only this site's cookies, plus storage.
+    const site = {
+      added: result.cookies.added.filter((c) => c.domain !== 'other.com'),
+      removed: result.cookies.removed,
+      changed: result.cookies.changed
+    };
+    await controller.restoreRecording(site, true);
+    expect(fakeCookies.find('fresh')).toEqual([]);
+    expect(fakeCookies.find('sid')[0]?.value).toBe('abc');
+    expect(fakeCookies.find('pref')).toHaveLength(1);
+    expect(fakeCookies.find('elsewhere')).toHaveLength(1);
+    expect(fakeScripting.local()).toMatchObject({ token: '{"a":1}' });
+    expect(store.getState().notice).toMatchObject({ tone: 'success', reload: true });
+
+    await controller.undo();
+    expect(fakeCookies.find('fresh')).toHaveLength(1);
+    expect(fakeCookies.find('sid')[0]?.value).toBe('logged-in');
+    expect(fakeCookies.find('pref')).toEqual([]);
+    expect(fakeScripting.local()).toMatchObject({ token: 'new' });
+  });
+
+  it('cancels without a result', async () => {
+    const { store, controller } = await setup();
+    await controller.startRecording();
+    controller.cancelRecording();
+    expect(store.getState().recording).toBeNull();
+    await controller.stopRecording();
+    expect(store.getState().recordingResult).toBeNull();
+  });
+});

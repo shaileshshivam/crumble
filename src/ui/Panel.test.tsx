@@ -430,4 +430,32 @@ describe('panel', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'from_site' }));
     expect(await screen.findByRole('region', { name: 'Details' })).toBeTruthy();
   });
+
+  it('records changes and shows what changed', async () => {
+    const { fakeCookies } = await renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Record changes' }));
+    });
+    expect(screen.getByText(/Recording from/)).toBeTruthy();
+    await act(async () => {
+      fakeCookies.external(
+        makeCookie({ name: 'session_id', domain: 'app.example.com', value: 's1' })
+      );
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    });
+    const sheet = await screen.findByRole('region', { name: 'Recording' });
+    const list = within(sheet).getByRole('list', { name: 'Cookies changes' });
+    expect(within(list).getByText('session_id')).toBeTruthy();
+    expect(within(list).getByText('Added')).toBeTruthy();
+    expect(screen.queryByText(/Recording from/)).toBeNull();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Restore start…' }));
+    await act(async () => {
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Restore' }));
+    });
+    expect(fakeCookies.find('session_id')).toEqual([]);
+  });
 });

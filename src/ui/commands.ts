@@ -52,13 +52,6 @@ export function buildCommands(state: AppState, controller: AppController): Comma
         run: () => controller.open({ kind: 'import' })
       },
       {
-        id: 'activity',
-        label: 'Activity…',
-        section: 'Actions',
-        inMenu: true,
-        run: () => controller.open({ kind: 'timeline' })
-      },
-      {
         id: 'profiles',
         label: 'Profiles…',
         section: 'Actions',
@@ -187,6 +180,40 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       run: () => void controller.loadStorage(area)
     });
   }
+  commands.push(
+    state.recording
+      ? {
+          id: 'record',
+          label: 'Stop recording and compare',
+          section: 'Actions',
+          inMenu: true,
+          run: () => void controller.stopRecording()
+        }
+      : {
+          id: 'record',
+          label: 'Record changes',
+          section: 'Actions',
+          inMenu: true,
+          run: () => void controller.startRecording()
+        },
+    ...(state.recordingResult && !state.recording
+      ? [
+          {
+            id: 'last-recording',
+            label: 'Last recording…',
+            section: 'Actions' as const,
+            run: () => controller.open({ kind: 'recording' })
+          }
+        ]
+      : []),
+    {
+      id: 'activity',
+      label: 'Activity…',
+      section: 'Actions',
+      inMenu: true,
+      run: () => controller.open({ kind: 'timeline' })
+    }
+  );
 
   if (state.undo[0]) {
     commands.push({

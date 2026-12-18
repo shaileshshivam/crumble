@@ -9,6 +9,7 @@ import {
 import type { SiteAccess } from '../services/permissions';
 import type { ActiveTab } from '../services/tabs';
 import type { TimelineEntry } from './timeline';
+import type { RecordingResult, Snapshot } from './recording';
 
 export type Scope = 'cookies' | StorageArea;
 export type SiteMode = 'site' | 'all';
@@ -35,6 +36,7 @@ export type Overlay =
   | { kind: 'profiles' }
   | { kind: 'palette' }
   | { kind: 'timeline' }
+  | { kind: 'recording' }
   | { kind: 'menu' };
 
 export interface StorageState {
@@ -62,6 +64,10 @@ export interface AppState {
   timeline: TimelineEntry[];
   /** Highest timeline entry id the user has seen (for the "new" dot). */
   timelineSeenId: number;
+  /** The "before" snapshot while recording. */
+  recording: Snapshot | null;
+  /** The last finished recording's comparison. */
+  recordingResult: RecordingResult | null;
 
   storage: StorageState;
 
@@ -105,6 +111,8 @@ export function createInitialState(): AppState {
     changedAt: {},
     timeline: [],
     timelineSeenId: 0,
+    recording: null,
+    recordingResult: null,
     storage: { area: null, origin: '', entries: [], frames: [], status: 'idle', error: null },
     scope: 'cookies',
     siteMode: 'site',

@@ -40,12 +40,14 @@ export interface UndoEntry {
   /** Cookies to remove on undo (created by the operation being undone). */
   remove: CookieRecord[];
   /** Web Storage changes to revert, valid while the same tab is open. */
-  storage?: {
-    tabId: number;
-    area: 'localStorage' | 'sessionStorage';
-    set: Array<{ key: string; value: string }>;
-    remove: string[];
-  };
+  storage?: StorageUndo | StorageUndo[];
+}
+
+export interface StorageUndo {
+  tabId: number;
+  area: 'localStorage' | 'sessionStorage';
+  set: Array<{ key: string; value: string }>;
+  remove: string[];
 }
 
 export interface PersistedState {

@@ -10,6 +10,7 @@ import { CookieList, GroupedCookieList, StorageList } from './components/Lists';
 import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
+import { RecordingBar, RecordingSheet } from './components/Recording';
 import {
   AccessBanner,
   EmptyState,
@@ -167,6 +168,8 @@ function Overlays() {
       return <CommandPalette />;
     case 'timeline':
       return <TimelineSheet />;
+    case 'recording':
+      return <RecordingSheet />;
     default:
       return null;
   }
@@ -250,6 +253,7 @@ export function Panel() {
   return (
     <div className="p-root" data-ready={ready}>
       <TopBar />
+      <RecordingBar />
       <SearchField inputRef={searchRef} />
       <ScopeTabs />
       <SiteBar />
