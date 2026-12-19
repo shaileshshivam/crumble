@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Crumble",
   "version": "1.0.0",
-  "description": "Inspect, decode, edit and export cookies and web storage from the side panel. JWT and JSON values are readable and copyable.",
+  "description": "Inspect, decode, edit and export cookies, web storage and site data from the side panel. JWTs and JSON become readable trees.",
   "minimum_chrome_version": "123",
   "permissions": ["cookies", "tabs", "storage", "scripting", "sidePanel", "downloads"],
   "action": {
