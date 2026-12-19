@@ -174,7 +174,13 @@ export function ProfilesDialog() {
           ))}
         </ul>
       ) : (
-        <p className="p-empty-small">No profiles yet.</p>
+        <div className="p-empty-small">
+          <p className="p-empty-title">No profiles yet.</p>
+          <p className="p-empty-text">
+            Save this site’s cookies and storage under a name, then apply them later to switch
+            accounts or get back to a known state.
+          </p>
+        </div>
       )}
     </Dialog>
   );

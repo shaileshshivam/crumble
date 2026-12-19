@@ -330,7 +330,9 @@ export function CookieDetail() {
       ) : null}
       <div className="p-head">
         <div className="p-head-row">
-          <h2 className="p-title">{shown.name}</h2>
+          <h2 className="p-title">
+            {shown.name === '' ? <span className="p-placeholder">(empty name)</span> : shown.name}
+          </h2>
           <CopyButton text={shown.name} label="Copy name" onCopied={onCopied} />
         </div>
         <p className="p-subline">
@@ -543,7 +545,9 @@ export function StorageDetail() {
     >
       <div className="p-head">
         <div className="p-head-row">
-          <h2 className="p-title">{entry.key}</h2>
+          <h2 className="p-title">
+            {entry.key === '' ? <span className="p-placeholder">(empty name)</span> : entry.key}
+          </h2>
           <CopyButton text={entry.key} label="Copy key" onCopied={onCopied} />
         </div>
         <p className="p-subline">

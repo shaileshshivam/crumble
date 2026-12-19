@@ -193,12 +193,13 @@ export const selectVisibleStorage = createSelector(
 );
 
 export function selectSelectedCookie(state: AppState): Cookie | null {
-  if (state.scope !== 'cookies' || !state.selectedId) return null;
+  if (state.scope !== 'cookies' || state.selectedId === null) return null;
   return state.cookies.find((cookie) => getCookieIdentityKey(cookie) === state.selectedId) ?? null;
 }
 
 export function selectSelectedStorageEntry(state: AppState): StorageEntry | null {
-  if (!isStorageScope(state.scope) || !state.selectedId) return null;
+  // '' is a real storage key, so test for null, not falsiness.
+  if (!isStorageScope(state.scope) || state.selectedId === null) return null;
   return state.storage.entries.find((entry) => entry.key === state.selectedId) ?? null;
 }
 

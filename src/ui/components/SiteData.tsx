@@ -12,6 +12,7 @@ import {
   SearchIcon,
   TableIcon
 } from '../../components/value/icons';
+import { MAX_TEXT } from '../../services/site-data';
 import type {
   CacheEntry,
   CacheInfo,
@@ -71,9 +72,14 @@ function useRead<T>(read: () => Promise<T>, deps: unknown[]): Load<T> {
   return state;
 }
 
+/** A search in quotes, unless it already has its own. */
+const quoted = (query: string) => (/["“”]/.test(query) ? query : `“${query}”`);
+
 interface Page<T> {
   items: T[];
   more: boolean;
+  /** Where the next page starts, when it isn't simply the number loaded. */
+  next?: number;
 }
 
 interface PagedState<T, M> {
@@ -99,7 +105,7 @@ function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>
     loadingMore: false
   });
   const seq = useRef(0);
-  const latest = useRef({ read, count: 0, busy: false });
+  const latest = useRef({ read, count: 0, next: undefined as number | undefined, busy: false });
   useEffect(() => {
     latest.current.read = read;
     latest.current.count = state.items.length;
@@ -110,8 +116,9 @@ function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>
     latest.current.busy = false;
     setState((s) => ({ ...s, status: 'loading', loadingMore: false }));
     read(0).then(
-      (page) =>
-        mine === seq.current &&
+      (page) => {
+        if (mine !== seq.current) return;
+        latest.current.next = page.next;
         setState({
           status: 'ready',
           items: page.items,
@@ -119,7 +126,8 @@ function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>
           meta: page.meta,
           error: '',
           loadingMore: false
-        }),
+        });
+      },
       (error: unknown) =>
         mine === seq.current &&
         setState({
@@ -138,11 +146,12 @@ function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>
     if (latest.current.busy) return;
     latest.current.busy = true;
     const mine = seq.current;
-    setState((s) => ({ ...s, loadingMore: true }));
-    latest.current.read(latest.current.count).then(
+    setState((s) => ({ ...s, loadingMore: true, error: '' }));
+    latest.current.read(latest.current.next ?? latest.current.count).then(
       (page) => {
         if (mine !== seq.current) return;
         latest.current.busy = false;
+        latest.current.next = page.next;
         setState((now) => ({
           ...now,
           items: [...now.items, ...page.items],
@@ -154,7 +163,8 @@ function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>
       (error: unknown) => {
         if (mine !== seq.current) return;
         latest.current.busy = false;
-        setState((now) => ({ ...now, loadingMore: false, more: false, error: message(error) }));
+        // Keep the button: the error shows beside it, and a click tries again.
+        setState((now) => ({ ...now, loadingMore: false, error: message(error) }));
       }
     );
   }, []);
@@ -213,22 +223,35 @@ function MoreButton({
   total,
   noun,
   loading,
+  error,
+  label,
   onMore
 }: {
   shown: number;
   total: number | null;
   noun: string;
   loading: boolean;
+  error: string;
+  /** Overrides the button text (e.g. a search that continues). */
+  label?: string;
   onMore(): void;
 }) {
   return (
     <li className="p-more">
+      {error ? (
+        <p className="p-sd-note is-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <button type="button" className="p-btn is-small" disabled={loading} onClick={onMore}>
         {loading
           ? 'Reading…'
-          : total !== null
-            ? `Load more · ${shown.toLocaleString()} of ${plural(total, noun)}`
-            : 'Load more'}
+          : error
+            ? 'Try again'
+            : (label ??
+              (total !== null
+                ? `Load more · ${shown.toLocaleString()} of ${plural(total, noun)}`
+                : 'Load more'))}
       </button>
     </li>
   );
@@ -348,7 +371,11 @@ function Overview() {
   return isIdb ? (
     <section className="p-sd" aria-label="IndexedDB" onKeyDown={onListKeyDown}>
       {siteData.dbError ? (
-        <ErrorState text={siteData.dbError} onRetry={() => void controller.siteData.load()} />
+        <ErrorState
+          title="Couldn’t read IndexedDB"
+          text={siteData.dbError}
+          onRetry={() => void controller.siteData.load()}
+        />
       ) : databases.length === 0 ? (
         <EmptyState
           icon={<KindIcons.storage size={20} />}
@@ -466,7 +493,8 @@ function Records({ db, store }: { db: string; store: DbStoreInfo }) {
       return {
         items: page.records,
         more: page.more,
-        meta: { total: page.total, partial: page.partial }
+        next: page.next,
+        meta: { total: page.total, partial: page.partial, searchedTo: page.next }
       };
     },
     [db, store.name, query, revision]
@@ -489,19 +517,26 @@ function Records({ db, store }: { db: string; store: DbStoreInfo }) {
       {list.status === 'loading' ? (
         <ListSkeleton />
       ) : list.status === 'error' ? (
-        <ErrorState text={list.error} onRetry={() => void controller.siteData.load()} />
+        <ErrorState compact text={list.error} onRetry={() => void controller.siteData.load()} />
       ) : list.items.length === 0 ? (
         query ? (
           <EmptyState
             compact
             icon={<SearchIcon size={20} />}
-            title="No records match"
+            title={list.more ? 'No matches yet' : 'No records match'}
             text={
-              list.meta?.partial
-                ? `Searched the first 10,000 keys and values for “${query}”.`
-                : `No key or value contains “${query}”.`
+              list.more
+                ? `None of the first ${(list.meta?.searchedTo ?? 0).toLocaleString()} of ${plural(total, 'record')} contains ${quoted(query)}.`
+                : `No key or value contains ${quoted(query)}.`
             }
-            action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+            action={
+              list.more
+                ? {
+                    label: list.loadingMore ? 'Searching…' : 'Search further',
+                    run: list.loadMore
+                  }
+                : { label: 'Clear search', run: () => controller.setSearch('') }
+            }
           />
         ) : (
           <EmptyState
@@ -515,8 +550,11 @@ function Records({ db, store }: { db: string; store: DbStoreInfo }) {
         <>
           {query ? (
             <p className="p-sd-note">
-              Records whose key or value contains “{query}”
-              {list.meta?.partial ? ', within the first 10,000' : ''}.
+              Records whose key or value contains {quoted(query)}
+              {list.more
+                ? `, searched ${(list.meta?.searchedTo ?? 0).toLocaleString()} of ${total.toLocaleString()} so far`
+                : ''}
+              .
             </p>
           ) : null}
           <ul className="p-list" aria-label="Records">
@@ -529,6 +567,8 @@ function Records({ db, store }: { db: string; store: DbStoreInfo }) {
                 total={query ? null : total}
                 noun="record"
                 loading={list.loadingMore}
+                error={list.error}
+                {...(query && list.meta?.partial ? { label: 'Search further' } : {})}
                 onMore={list.loadMore}
               />
             ) : null}
@@ -548,7 +588,7 @@ function RecordRow({ db, store, record }: { db: string; store: DbStoreInfo; reco
       title={record.key || '(empty key)'}
       label={`Record ${record.key}`}
       sub={record.preview || '(empty)'}
-      meta={formatBytes(record.length)}
+      meta={formatBytes(record.size)}
       onOpen={() => controller.siteData.open({ kind: 'record', db, store, record })}
     />
   );
@@ -597,14 +637,14 @@ function CacheEntries({ cache }: { cache: CacheInfo }) {
       {list.status === 'loading' ? (
         <ListSkeleton />
       ) : list.status === 'error' ? (
-        <ErrorState text={list.error} onRetry={() => void controller.siteData.load()} />
+        <ErrorState compact text={list.error} onRetry={() => void controller.siteData.load()} />
       ) : list.items.length === 0 ? (
         query ? (
           <EmptyState
             compact
             icon={<SearchIcon size={20} />}
             title="No requests match"
-            text={`No cached URL contains “${query}”.`}
+            text={`No cached URL contains ${quoted(query)}.`}
             action={{ label: 'Clear search', run: () => controller.setSearch('') }}
           />
         ) : (
@@ -619,7 +659,7 @@ function CacheEntries({ cache }: { cache: CacheInfo }) {
         <>
           {query ? (
             <p className="p-sd-note">
-              {plural(list.meta?.matched ?? 0, 'URL')} containing “{query}”.
+              {plural(list.meta?.matched ?? 0, 'URL')} containing {quoted(query)}.
             </p>
           ) : null}
           <ul className="p-list" aria-label="Cached requests">
@@ -646,6 +686,7 @@ function CacheEntries({ cache }: { cache: CacheInfo }) {
                 total={query ? (list.meta?.matched ?? null) : total}
                 noun="request"
                 loading={list.loadingMore}
+                error={list.error}
                 onMore={list.loadMore}
               />
             ) : null}
@@ -680,6 +721,7 @@ export function SiteDataBody() {
   if (siteData.status === 'error') {
     return (
       <ErrorState
+        title="Couldn’t read site data"
         text={siteData.dbError ?? 'Site data could not be read.'}
         onRetry={() => void controller.siteData.load()}
       />
@@ -726,10 +768,10 @@ function RecordSheet({ db, store, record }: { db: string; store: DbStoreInfo; re
             onClick={async () =>
               load.status === 'ready' &&
               (await copyText(load.data.value)) &&
-              onCopied('Copied value')
+              onCopied(load.data.truncated ? 'Copied the first 256 KB' : 'Copied value')
             }
           >
-            Copy value
+            {load.status === 'ready' && load.data.truncated ? 'Copy first 256 KB' : 'Copy value'}
           </button>
           <span className="p-foot-hint">Read-only</span>
         </>
@@ -759,7 +801,7 @@ function RecordSheet({ db, store, record }: { db: string; store: DbStoreInfo; re
               characters.
             </p>
           ) : null}
-          <ValueViewer name={record.key} raw={load.data.value} />
+          <ValueViewer name={record.key} raw={load.data.value} decodeLimit={MAX_TEXT} />
         </>
       )}
     </Sheet>
@@ -837,8 +879,8 @@ function ResponseSheet({ cache, entry }: { cache: CacheInfo; entry: CacheEntry }
             {load.data.type !== 'basic' && load.data.status !== 0 ? (
               <span className="p-tag">{load.data.type}</span>
             ) : null}
-            {load.data.bodyLength !== null ? (
-              <span className="p-sd-size">{formatBytes(load.data.bodyLength)}</span>
+            {load.data.bodySize !== null ? (
+              <span className="p-sd-size">{formatBytes(load.data.bodySize)}</span>
             ) : null}
           </div>
           {load.data.headers.length ? (
@@ -862,7 +904,7 @@ function ResponseSheet({ cache, entry }: { cache: CacheInfo; entry: CacheEntry }
             <h3 className="p-sd-block-title">Body</h3>
             {load.data.bodyNote ? <p className="p-sd-note">{load.data.bodyNote}</p> : null}
             {load.data.body !== null ? (
-              <ValueViewer name="body" raw={load.data.body} />
+              <ValueViewer name="body" raw={load.data.body} decodeLimit={MAX_TEXT} />
             ) : load.data.body === null && !load.data.bodyNote ? (
               <p className="p-sd-note">No body.</p>
             ) : null}

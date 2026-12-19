@@ -5,7 +5,8 @@ import {
   describeDecoding,
   describeRelative,
   parseQueryString,
-  primaryValueTag
+  primaryValueTag,
+  validDateMs
 } from './value-decoder';
 
 const NOW = Date.UTC(2026, 11, 18, 10, 0, 0);
@@ -161,5 +162,37 @@ describe('helpers', () => {
 
   it('rejects invalid UTF-8 in base64', () => {
     expect(decodeBase64Text(Buffer.from([0xff, 0xfe, 0xfd]).toString('base64'), false)).toBeNull();
+  });
+});
+
+describe('hostile values', () => {
+  it('treats claims no date can hold as missing, without throwing', () => {
+    const huge = decodeValue(makeJwt({ exp: 999999999999999, iat: -1e20, nbf: 'soon' }), {
+      nowMs: NOW
+    });
+    expect(huge.kind).toBe('jwt');
+    expect(huge.jwt?.expiresAtMs).toBeNull();
+    expect(huge.jwt?.issuedAtMs).toBeNull();
+    expect(huge.jwt?.expired).toBeNull();
+    expect(validDateMs(8.64e15)).toBe(8.64e15);
+    expect(validDateMs(8.64e15 + 1)).toBeNull();
+    expect(validDateMs(Number.NaN)).toBeNull();
+  });
+
+  it('survives malformed tokens, deep nesting and prototype keys', () => {
+    for (const raw of [
+      'aaa.bbb.ccc',
+      'eyJhbGciOiJub25lIn0.eyJleHAiOiJzb29uIn0.',
+      'eyJ.eyJ.',
+      '{"a":',
+      '['.repeat(5000) + ']'.repeat(5000),
+      '{"__proto__":{"polluted":true}}',
+      '1e400',
+      ''
+    ]) {
+      expect(() => decodeValue(raw, { nowMs: NOW })).not.toThrow();
+    }
+    decodeValue('{"__proto__":{"polluted":true}}', { nowMs: NOW });
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });

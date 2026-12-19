@@ -54,6 +54,7 @@ function CookieBody() {
   if (status === 'error')
     return (
       <ErrorState
+        title="Couldn’t read cookies"
         text={error ?? 'Cookies could not be read.'}
         onRetry={() => void controller.refreshCookies()}
       />
@@ -131,6 +132,7 @@ function StorageBody() {
     if (access && !access.site) return null;
     return (
       <ErrorState
+        title="Couldn’t read storage"
         text={storage.error ?? 'Storage could not be read.'}
         onRetry={() => storage.area && void controller.loadStorage(storage.area)}
       />
@@ -212,12 +214,13 @@ export function Panel() {
 
   // Return focus to the row that opened the detail sheet.
   useEffect(() => {
-    if (selected) {
+    // '' is a real storage key: test for null, not falsiness.
+    if (selected !== null) {
       lastSelected.current = selected;
       return;
     }
     const id = lastSelected.current;
-    if (!id) return;
+    if (id === null) return;
     lastSelected.current = null;
     const row = [...document.querySelectorAll<HTMLElement>('.p-row')].find(
       (element) => element.dataset.id === id
@@ -248,7 +251,7 @@ export function Panel() {
       }
       if (event.key === 'Escape') {
         if (state.overlay) controller.close();
-        else if (state.selectedId) controller.select(null);
+        else if (state.selectedId !== null) controller.select(null);
         else if (
           state.scope === 'siteData' &&
           state.siteData.path.length &&
@@ -340,7 +343,7 @@ export function Panel() {
           </button>
         )}
       </footer>
-      {selected ? scope === 'cookies' ? <CookieDetail /> : <StorageDetail /> : null}
+      {selected !== null ? scope === 'cookies' ? <CookieDetail /> : <StorageDetail /> : null}
       {isData ? <SiteDataDetail /> : null}
       <Overlays />
       <Toast />

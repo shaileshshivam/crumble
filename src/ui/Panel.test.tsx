@@ -766,17 +766,22 @@ describe('panel', () => {
         seen.push({ offset, query });
         const all = values
           .map((value, position) => ({ position, key: String(position + 1), value }))
+          .slice(offset)
           .filter((r) => !query || r.key === query);
+        const page = all.slice(0, 50);
         return {
           total: 60,
-          records: all.slice(offset, offset + 50).map((r) => ({
+          records: page.map((r) => ({
             position: r.position,
             key: r.key,
+            keyId: `s:${r.key}`,
             preview: r.value,
-            length: r.value.length
+            size: r.value.length
           })),
-          more: offset + 50 < all.length,
-          partial: false
+          more: all.length > 50,
+          next: (page.at(-1)?.position ?? 59) + 1,
+          partial: false,
+          scanned: 0
         };
       },
       record: async (_tab, _db, _store, record) => ({
@@ -792,7 +797,7 @@ describe('panel', () => {
       cacheEntries: async () => ({
         total: 1,
         matched: 1,
-        entries: [{ url: 'https://app.example.com/api', method: 'GET' }]
+        entries: [{ url: 'https://app.example.com/api', method: 'GET', index: 0 }]
       }),
       cacheResponse: async () => ({
         status: 200,
@@ -801,7 +806,7 @@ describe('panel', () => {
         headers: [['content-type', 'application/json']],
         body: '{"ok":true}',
         bodyNote: '',
-        bodyLength: 11
+        bodySize: 11
       })
     };
     await renderPanel({ siteData });

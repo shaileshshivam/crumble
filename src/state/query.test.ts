@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeCookie } from '../test/fakes';
-import { parseQuery, pendingSite, removeToken, tokenize } from './query';
+import { globMatch, parseQuery, pendingSite, removeToken, tokenize } from './query';
 
 const NOW = 1_700_000_000_000;
 const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlLXNpZ25hdHVyZS1zaWduYXR1cmU';
@@ -146,5 +146,26 @@ describe('power search', () => {
     expect(pendingSite('auth site:git')).toBe('git');
     expect(pendingSite('site:')).toBe('');
     expect(pendingSite('site:git auth')).toBeNull();
+  });
+});
+
+describe('wildcards', () => {
+  it('match like globs', () => {
+    expect(globMatch('_ga*', '_ga_abc')).toBe(true);
+    expect(globMatch('_ga*', 'x_ga')).toBe(false);
+    expect(globMatch('*sess?on*', 'my-session-id')).toBe(true);
+    expect(globMatch('a*b*c', 'aXXbYYc')).toBe(true);
+    expect(globMatch('a*b*c', 'aXXbYY')).toBe(false);
+    expect(globMatch('*', '')).toBe(true);
+    expect(globMatch('?', '')).toBe(false);
+    expect(globMatch('(.+)[', '(.+)[')).toBe(true);
+  });
+
+  it('stay fast on long values with many stars', () => {
+    const text = 'a'.repeat(200_000);
+    const started = performance.now();
+    expect(globMatch('*a*a*e*zz*', text)).toBe(false);
+    expect(globMatch('*a*a*b', 'a'.repeat(4000))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

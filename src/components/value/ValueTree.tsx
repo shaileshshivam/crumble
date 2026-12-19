@@ -52,7 +52,7 @@ export function ValueTree({
   initialDepth = 2,
   expandSignal = 0
 }: ValueTreeProps) {
-  const { root, truncated } = useMemo(
+  const { root, truncated, tooDeep } = useMemo(
     () => buildTree(data, nowMs === undefined ? {} : { nowMs }),
     [data, nowMs]
   );
@@ -223,6 +223,11 @@ export function ValueTree({
           Show {Math.min(TREE_BATCH, visible.length - limit).toLocaleString()} more of{' '}
           {visible.length.toLocaleString()} rows
         </button>
+      ) : null}
+      {tooDeep ? (
+        <div className="vt-note">
+          Nested more than 100 levels deep: deeper parts are shown as JSON text.
+        </div>
       ) : null}
       {truncated ? (
         <div className="vt-note">

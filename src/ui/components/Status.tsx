@@ -114,19 +114,24 @@ export function ListSkeleton() {
 }
 
 export function ErrorState({
+  title = 'Couldn’t read this',
   text,
   onRetry,
-  onGrant
+  onGrant,
+  compact
 }: {
+  title?: string;
   text: string;
   onRetry?: () => void;
   onGrant?: (() => void) | undefined;
+  compact?: boolean;
 }) {
   return (
-    <div className="p-empty">
-      <span className="p-empty-icon">
+    <div className={`p-empty${compact ? ' is-compact' : ''}`} role="alert">
+      <span className="p-empty-art is-warn" aria-hidden="true">
         {onGrant ? <LockIcon size={20} /> : <WarnIcon size={20} />}
       </span>
+      <p className="p-empty-title">{title}</p>
       <p className="p-empty-text">{text}</p>
       <div className="p-empty-actions">
         {onGrant ? (

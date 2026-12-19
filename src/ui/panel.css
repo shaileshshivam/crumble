@@ -61,6 +61,11 @@ button:disabled {
   font-family: var(--g-font-mono);
 }
 
+.p-placeholder {
+  color: var(--g-text-faint);
+  font-style: italic;
+}
+
 .p-faint {
   color: var(--g-text-faint);
 }
@@ -1386,10 +1391,23 @@ select.p-input {
 }
 
 .p-empty-small {
-  margin: 0;
-  color: var(--g-text-faint);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 18px 12px;
+  border: 1px dashed var(--g-border-strong);
+  border-radius: var(--g-radius-md);
   text-align: center;
-  padding: 12px;
+}
+
+.p-empty-small .p-empty-title {
+  font-size: 13px;
+}
+
+.p-empty-small .p-empty-text {
+  font-size: 12px;
+  color: var(--g-text-faint);
 }
 
 /* ── States ───────────────────────────────────────────────── */
@@ -1401,10 +1419,6 @@ select.p-input {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-}
-
-.p-empty-icon {
-  color: var(--g-text-faint);
 }
 
 .p-empty-title {
@@ -3073,6 +3087,20 @@ span.p-field-warn {
   border-radius: 12px;
   background: var(--g-accent-soft);
   color: var(--g-accent-text);
+}
+
+.p-crash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 64px 28px;
+  text-align: center;
+}
+
+.p-empty-art.is-warn {
+  background: var(--g-warn-bg);
+  color: var(--g-warn-text);
 }
 
 .p-empty-title {

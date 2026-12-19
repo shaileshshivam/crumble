@@ -22,9 +22,11 @@ describe('site data service', () => {
   it('reads from the top frame with a page size, a search and a text cap', async () => {
     const page = {
       total: 1,
-      records: [{ position: 50, key: '1', preview: '{}', length: 2 }],
+      records: [{ position: 50, key: '1', keyId: 'n:1', preview: '{}', size: 2 }],
       more: false,
-      partial: false
+      next: 51,
+      partial: false,
+      scanned: 1
     };
     const { service, executeScript } = setup({
       ok: true,
@@ -54,10 +56,16 @@ describe('site data service', () => {
 
   it('reads one whole record by its place, and cache entries with a search', async () => {
     const { service, executeScript } = setup({ ok: true, origin: 'https://a.test', data: {} });
-    await service.record(2, 'shop', 'orders', { position: 7, key: 'k', preview: '', length: 1 });
+    await service.record(2, 'shop', 'orders', {
+      position: 7,
+      key: 'k',
+      keyId: 's:k',
+      preview: '',
+      size: 1
+    });
     expect(executeScript).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        args: [{ op: 'record', db: 'shop', store: 'orders', position: 7, key: 'k' }, MAX_TEXT]
+        args: [{ op: 'record', db: 'shop', store: 'orders', position: 7, keyId: 's:k' }, MAX_TEXT]
       })
     );
     await service.cacheEntries(2, 'v1', 100, 'API');
@@ -83,5 +91,19 @@ describe('site data service', () => {
     await expect(failing.service.databases(1)).rejects.toBeInstanceOf(SiteDataError);
     await expect(failing.service.databases(1)).rejects.toThrow(/^explained:/);
     await expect(setup(undefined).service.caches(1)).rejects.toThrow('The page did not respond.');
+  });
+
+  it('gives up on a page that never answers, with a reason', async () => {
+    vi.useFakeTimers();
+    try {
+      const executeScript = vi.fn(() => new Promise<never>(() => undefined));
+      const service = createSiteDataService({ executeScript }, String, 1000);
+      const read = service.databases(1);
+      const settled = expect(read).rejects.toThrow(/didn’t answer/);
+      await vi.advanceTimersByTimeAsync(1000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

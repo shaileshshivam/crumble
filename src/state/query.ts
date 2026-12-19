@@ -124,13 +124,37 @@ function textMatcher(pattern: string): (text: string) => boolean {
   const needle = pattern.toLowerCase();
   if (!needle.includes('*') && !needle.includes('?'))
     return (text) => text.toLowerCase().includes(needle);
-  const re = new RegExp(
-    `^${needle
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*/g, '.*')
-      .replace(/\?/g, '.')}$`
-  );
-  return (text) => re.test(text.toLowerCase());
+  return (text) => globMatch(needle, text.toLowerCase());
+}
+
+/**
+ * Whole-text match with `*` (any run) and `?` (one character). Two
+ * pointers, remembering the last `*`: at most text × pattern steps, so a
+ * pattern like `*a*a*b` can't stall on a long value the way a regex can.
+ */
+export function globMatch(pattern: string, text: string): boolean {
+  let p = 0;
+  let t = 0;
+  let star = -1;
+  let resume = 0;
+  while (t < text.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === text[t])) {
+      p += 1;
+      t += 1;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      star = p;
+      resume = t;
+      p += 1;
+    } else if (star !== -1) {
+      p = star + 1;
+      resume += 1;
+      t = resume;
+    } else {
+      return false;
+    }
+  }
+  while (p < pattern.length && pattern[p] === '*') p += 1;
+  return p === pattern.length;
 }
 
 const UNITS_MS: Record<string, number> = {

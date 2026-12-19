@@ -5,6 +5,7 @@ import { createStore } from '../core/store';
 import { createCookieService } from '../services/cookies';
 import { createPageStorageService } from '../services/page-storage';
 import { createPersistence } from '../services/persistence';
+import type { DbInfo, SiteDataService } from '../services/site-data';
 import { createTabService } from '../services/tabs';
 import {
   createFakeCookies,
@@ -25,7 +26,7 @@ import {
 } from './selectors';
 
 async function setup(
-  cookies = [
+  cookies: Parameters<typeof createFakeCookies>[0] = [
     makeCookie({ name: 'sid', domain: 'app.example.com', value: 'abc' }),
     makeCookie({
       name: 'pref',
@@ -34,7 +35,8 @@ async function setup(
       expirationDate: 4_000_000_000
     }),
     makeCookie({ name: 'other', domain: 'other.com', value: '1' })
-  ]
+  ],
+  siteData?: SiteDataService
 ) {
   const fakeCookies = createFakeCookies(cookies);
   const fakeScripting = createFakeScripting({
@@ -55,6 +57,7 @@ async function setup(
   const watch = createFakeStorageWatch();
   const controller = createAppController(store, {
     storageWatch: watch.service,
+    ...(siteData ? { siteData } : {}),
     cookies: createCookieService(fakeCookies.api, () => undefined, immediate),
     tabs: createTabService(tabs.api, undefined),
     pageStorage: createPageStorageService(fakeScripting.api),
@@ -647,5 +650,81 @@ describe('live storage', () => {
 
     controller.setScope('cookies');
     expect(watch.state.watched).toBeNull();
+  });
+});
+
+describe('site data (Data tab)', () => {
+  function fakeSiteData(initial: DbInfo[]) {
+    let databases = initial;
+    const service: SiteDataService = {
+      databases: async () => ({ origin: 'https://app.example.com', databases }),
+      caches: async () => {
+        throw new Error('Cache Storage needs a secure page (https or localhost).');
+      },
+      records: async () => ({
+        total: 0,
+        records: [],
+        more: false,
+        next: 0,
+        partial: false,
+        scanned: 0
+      }),
+      record: async () => ({ key: '', value: '', truncated: false, length: 0 }),
+      cacheEntries: async () => ({ total: 0, matched: 0, entries: [] }),
+      cacheResponse: async () => {
+        throw new Error('none');
+      }
+    };
+    return { service, set: (next: DbInfo[]) => (databases = next) };
+  }
+  const store = { name: 'orders', keyPath: 'id', autoIncrement: false, indexes: [], count: 2 };
+
+  it('reads both kinds; one failing still shows the other, with its reason', async () => {
+    const fake = fakeSiteData([{ name: 'shop', version: 1, stores: [store] }]);
+    const { controller, store: app } = await setup(undefined, fake.service);
+    controller.setScope('siteData');
+    await vi.waitFor(() => expect(app.getState().siteData.status).toBe('ready'));
+    expect(app.getState().siteData.databases).toHaveLength(1);
+    expect(app.getState().siteData.cacheError).toMatch(/secure page/);
+    expect(app.getState().siteData.kind).toBe('idb');
+  });
+
+  it('reading again leaves a store that no longer exists', async () => {
+    const fake = fakeSiteData([{ name: 'shop', version: 1, stores: [store] }]);
+    const { controller, store: app } = await setup(undefined, fake.service);
+    controller.setScope('siteData');
+    await vi.waitFor(() => expect(app.getState().siteData.status).toBe('ready'));
+    controller.siteData.open({ kind: 'store', db: 'shop', store });
+    controller.siteData.open({
+      kind: 'record',
+      db: 'shop',
+      store,
+      record: { position: 0, key: '1', keyId: 'n:1', preview: '{}', size: 2 }
+    });
+    // Still there: the path stays.
+    await controller.siteData.load();
+    expect(app.getState().siteData.path).toHaveLength(2);
+    // The site deleted it: back to the overview.
+    fake.set([]);
+    await controller.siteData.load();
+    expect(app.getState().siteData.path).toEqual([]);
+  });
+
+  it('switching kind or level clears a search that meant something else', async () => {
+    const fake = fakeSiteData([{ name: 'shop', version: 1, stores: [store] }]);
+    const { controller, store: app } = await setup(undefined, fake.service);
+    controller.setScope('siteData');
+    await vi.waitFor(() => expect(app.getState().siteData.status).toBe('ready'));
+    controller.setSearch('ord');
+    controller.siteData.open({ kind: 'store', db: 'shop', store });
+    expect(app.getState().search).toBe('');
+    controller.setSearch('42');
+    controller.siteData.setKind('cache');
+    expect(app.getState().search).toBe('');
+    expect(app.getState().siteData.path).toEqual([]);
+    // A name search in the overview carries over to the other kind.
+    controller.setSearch('v1');
+    controller.siteData.setKind('idb');
+    expect(app.getState().search).toBe('v1');
   });
 });

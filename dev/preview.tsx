@@ -234,20 +234,26 @@ const previewSiteData: SiteDataService = {
   }),
   records: async (_tab, _db, _store, offset, query = '') => {
     const q = query.toLowerCase();
+    // offset is a position: carry on from there.
     const all = previewRecords
       .map((record, position) => ({ ...record, position }))
+      .slice(offset)
       .filter((r) => !q || r.key.toLowerCase().includes(q) || r.value.toLowerCase().includes(q));
-    const page = all.slice(offset, offset + 50);
+    const page = all.slice(0, 50);
+    const last = page.at(-1);
     return {
       total: previewRecords.length,
       records: page.map((r) => ({
         position: r.position,
         key: r.key,
+        keyId: `s:${r.key}`,
         preview: r.value.slice(0, 160),
-        length: r.value.length
+        size: new TextEncoder().encode(r.value).byteLength
       })),
-      more: offset + 50 < all.length,
-      partial: false
+      more: all.length > 50,
+      next: last ? last.position + 1 : previewRecords.length,
+      partial: false,
+      scanned: 0
     };
   },
   record: async (_tab, _db, _store, record) => {
@@ -265,8 +271,8 @@ const previewSiteData: SiteDataService = {
     total: 2,
     matched: 2,
     entries: [
-      { url: 'https://github.com/api/notifications?all=false', method: 'GET' },
-      { url: 'https://github.com/assets/logo.png', method: 'GET' }
+      { url: 'https://github.com/api/notifications?all=false', method: 'GET', index: 0 },
+      { url: 'https://github.com/assets/logo.png', method: 'GET', index: 1 }
     ]
   }),
   cacheResponse: async (_tab, _cache, entry) =>
@@ -278,7 +284,7 @@ const previewSiteData: SiteDataService = {
           headers: [['content-type', 'image/png']],
           body: null,
           bodyNote: 'Not shown (image/png).',
-          bodyLength: null
+          bodySize: null
         }
       : {
           status: 200,
@@ -295,7 +301,7 @@ const previewSiteData: SiteDataService = {
           ],
           body: JSON.stringify({ unread: 3, items: [{ id: 1, reason: 'review_requested' }] }),
           bodyNote: '',
-          bodyLength: 58
+          bodySize: 58
         }
 };
 

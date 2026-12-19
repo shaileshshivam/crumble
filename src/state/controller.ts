@@ -1358,6 +1358,16 @@ export function createAppController(store: Store<AppState>, services: Services) 
     ]);
     if (seq !== siteDataLoadSeq) return;
     const both = databases.status === 'rejected' && caches.status === 'rejected';
+    // Keep the user where they were, up to the first step that no longer exists.
+    const dbs = databases.status === 'fulfilled' ? databases.value.databases : [];
+    const cacheList = caches.status === 'fulfilled' ? caches.value.caches : [];
+    const exists = (step: SiteDataStep) =>
+      step.kind === 'store' || step.kind === 'record'
+        ? dbs.some((db) => db.name === step.db && db.stores.some((s) => s.name === step.store.name))
+        : cacheList.some((cache) => cache.name === step.cache.name);
+    const path = get().siteData.path;
+    const gone = path.findIndex((step) => !exists(step));
+    const keptPath = gone === -1 ? path : path.slice(0, gone);
     set({
       siteData: {
         status: both ? 'error' : 'ready',
@@ -1372,7 +1382,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
         dbError: databases.status === 'rejected' ? reason(databases.reason) : null,
         cacheError: caches.status === 'rejected' ? reason(caches.reason) : null,
         kind: get().siteData.kind,
-        path: get().siteData.path,
+        path: keptPath,
         revision: get().siteData.revision + 1
       }
     });

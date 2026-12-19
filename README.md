@@ -47,10 +47,11 @@ The panel has four tabs: **Cookies**, **Local** (localStorage), **Session** (ses
 Read-only. Crumble never writes here, and reading never creates or upgrades a database.
 
 - **IndexedDB or Cache Storage**, switched beside the site name (IndexedDB first, each with its count): every database with its version and object stores (record count, key path, indexes), or every cache with its number of requests. Empty stores and caches are drawn quieter.
-- **Records**: 50 at a time with **Load more**, each with a one-line preview and its size. Opening a record reads its whole value into the viewer. Values over 256 KB are cut off, and the viewer says so.
+- **Records**: 50 at a time with **Load more**, each with a one-line preview and its size. Opening a record reads its whole value into the viewer, decoded as a tree up to 256 KB. Larger values are cut off; the viewer says so, and copying says it copies the first 256 KB.
 - **Cached responses**: requests 100 at a time. A response opens to its status, headers and text body.
-- **Search**: in the overview, search matches database, store and cache names. Inside a store it matches keys and values, and inside a cache it matches URLs.
-- Dates, Blobs, Files, ArrayBuffers, typed arrays, Maps and Sets are described rather than lost.
+- **Search**: in the overview, search matches database, store and cache names. Inside a store it matches keys and values, 10,000 records per reading; on bigger stores, **Search further** carries on from where it stopped. Inside a cache it matches URLs.
+- Dates (invalid ones too), Blobs, Files, ArrayBuffers and typed arrays (with their first bytes), Maps (as key and value pairs, whatever the key type) and Sets are described rather than lost. A value used twice shows twice; only a real loop is called circular.
+- If the site removes a store or cache while it's open, **Read again** returns to the list. A page that doesn't answer (paused in the debugger, or showing a dialog) gets a message after 20 seconds instead of a spinner forever.
 
 ### Understanding what's happening
 
@@ -189,6 +190,16 @@ npm run quality        # Lint, format check, tests with coverage, build and pack
 - live updates, locks, presets, search and recording
 - copy formats, web storage with import and export, profiles and keyboard shortcuts
 - partitioned cookies, and IndexedDB and Cache Storage
+- every empty state, on a page that keeps nothing
+
+An adversarial suite feeds the panel hostile data and races, and checks that it shows everything as text, stays responsive and never throws:
+
+- markup in names and values, JWTs with impossible dates, and keys that are empty, `__proto__`, right-to-left, multi-line or combining-character noise;
+- a localStorage value nested 3,000 deep, one with 4,000 keys, broken JSON and a 1 MB value;
+- IndexedDB keys of every type (1 and "1" side by side, dates, arrays, binary), BigInt, sparse arrays, Maps with mixed keys, shared and circular references, invalid dates, and a database deleted while open;
+- searching 25,000 records past the per-reading limit, wildcard searches over a 176 KB value, malformed filters, repeated **Load more** clicks, and leaving the site from inside a store.
+
+Deeply nested values draw 100 levels as a tree and show the rest as text. If any part of the panel still fails to draw, it shows the value as stored, or a reload button, instead of a blank panel.
 
 Two runs check performance against time limits:
 

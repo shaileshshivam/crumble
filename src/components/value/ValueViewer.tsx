@@ -6,6 +6,7 @@ import {
   describeRelative,
   type DecodedValue
 } from '../../lib/value-decoder';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { CopyButton } from './CopyButton';
 import { ClockIcon, ShieldIcon } from './icons';
 import { ValueTree } from './ValueTree';
@@ -17,6 +18,8 @@ export interface ValueViewerProps {
   raw: string;
   /** Fixed clock for tests. */
   nowMs?: number;
+  /** Longest value to decode (default 64 KB, enough for any cookie). */
+  decodeLimit?: number;
 }
 
 type ViewId = 'tree' | 'payload' | 'header' | 'text' | 'value' | 'raw';
@@ -31,10 +34,32 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
  * and signature with expiry; JSON and form data as a copyable tree; scalars
  * with their meaning (dates, ids). The raw value is always one click away.
  */
-export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
+/**
+ * The viewer, guarded: a value it can't draw shows as raw text instead of
+ * taking the panel down with it.
+ */
+export function ValueViewer(props: ValueViewerProps) {
+  return (
+    <ErrorBoundary
+      resetKey={props.raw}
+      fallback={() => (
+        <div className="vv">
+          <p className="vv-note">This value couldn’t be decoded, so it’s shown as stored.</p>
+          <div className="vv-body">
+            <pre className="vv-pre">{props.raw}</pre>
+          </div>
+        </div>
+      )}
+    >
+      <DecodedViewer {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function DecodedViewer({ name, raw, nowMs, decodeLimit = 64 * 1024 }: ValueViewerProps) {
   const decoded = useMemo(
-    () => decodeValue(raw, nowMs === undefined ? {} : { nowMs }),
-    [raw, nowMs]
+    () => decodeValue(raw, { maxLength: decodeLimit, ...(nowMs === undefined ? {} : { nowMs }) }),
+    [raw, nowMs, decodeLimit]
   );
   const views = useMemo(() => viewsFor(decoded), [decoded]);
   const [chosenView, setView] = useState<ViewId>(views[0]?.id ?? 'raw');
@@ -175,7 +200,10 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
       ) : null}
 
       {decoded.truncated ? (
-        <p className="vv-note">This value is larger than 64 KB, so it isn’t decoded.</p>
+        <p className="vv-note">
+          This value is larger than {Math.round(decodeLimit / 1024)} KB, so it’s shown as stored,
+          not decoded.
+        </p>
       ) : null}
 
       <div className="vv-live" role="status" aria-live="polite">

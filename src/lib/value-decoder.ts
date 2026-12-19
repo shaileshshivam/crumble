@@ -326,7 +326,7 @@ function parseJwt(value: string, nowMs: number): JwtInfo | null {
   const claim = (name: string): number | null => {
     if (!isPlainObject(payload)) return null;
     const v = payload[name];
-    return typeof v === 'number' && Number.isFinite(v) ? v * 1000 : null;
+    return typeof v === 'number' ? validDateMs(v * 1000) : null;
   };
   const expiresAtMs = claim('exp');
 
@@ -380,6 +380,14 @@ export function parseQueryString(value: string): JsonObject | null {
 }
 
 // ── Timestamps ──────────────────────────────────────────────────
+
+/** Largest time a Date can hold (±100,000,000 days from 1970). */
+const MAX_DATE_MS = 8.64e15;
+
+/** The time, if a Date can show it; otherwise null (never "Invalid Date"). */
+export function validDateMs(ms: number): number | null {
+  return Number.isFinite(ms) && Math.abs(ms) <= MAX_DATE_MS ? ms : null;
+}
 
 /** 10-digit seconds or 13-digit milliseconds within a plausible range. */
 export function parseTimestamp(value: string): number | null {

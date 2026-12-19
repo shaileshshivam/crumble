@@ -63,7 +63,7 @@ const Row = memo(function Row(props: RowProps) {
         type="button"
         className="p-row-main"
         onClick={props.onOpen}
-        aria-label={`${props.name}${props.pinned ? ', pinned' : ''}`}
+        aria-label={`${props.name || '(empty name)'}${props.pinned ? ', pinned' : ''}`}
       >
         <span className="p-row-icon" data-kind={props.kind} aria-hidden="true">
           {props.icon}
@@ -71,7 +71,9 @@ const Row = memo(function Row(props: RowProps) {
         </span>
         <span className="p-row-text">
           <span className="p-row-title">
-            <span className="p-row-name">{props.name}</span>
+            <span className="p-row-name">
+              {props.name === '' ? <span className="p-placeholder">(empty name)</span> : props.name}
+            </span>
             {props.tags.map((tag) => (
               <span
                 key={tag.label}

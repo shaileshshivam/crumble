@@ -25,6 +25,8 @@ export function startSite(): Promise<{ server: Server; port: number }> {
       ]);
     }
     res.setHeader('Content-Type', 'text/html');
+    // A page that keeps nothing: for empty states.
+    if (req.url === '/empty') return res.end('<!doctype html><title>Empty</title><h1>Empty</h1>');
     res.end(page);
   });
   return new Promise((resolve) =>

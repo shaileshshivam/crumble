@@ -84,3 +84,26 @@ describe('value-tree', () => {
     expect(expanded.has('$.user')).toBe(false);
   });
 });
+
+describe('hostile trees', () => {
+  it('ignores time claims no date can hold', () => {
+    const { root } = buildTree({ exp: 1e20, iat: 1700000000 });
+    const [exp, iat] = root.children;
+    expect(exp?.timestampMs).toBeNull();
+    expect(iat?.timestampMs).toBe(1700000000 * 1000);
+  });
+
+  it('draws 100 levels and shows anything deeper as text, without overflowing', () => {
+    let value: unknown = 'bottom';
+    for (let i = 0; i < 20_000; i += 1) value = [value];
+    const { root, tooDeep } = buildTree(value as never);
+    expect(tooDeep).toBe(true);
+    let node = root;
+    while (node.children[0]) node = node.children[0];
+    expect(node.depth).toBe(100);
+    expect(node.type).toBe('string');
+    // JSON text, or a note when even that is too deep for the browser.
+    expect(String(node.value)).toMatch(/^\[\[\[|nested too deeply/);
+    expect(() => defaultExpanded(root, Number.POSITIVE_INFINITY)).not.toThrow();
+  });
+});

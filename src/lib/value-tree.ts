@@ -8,7 +8,13 @@
  * so nested values can be expanded in place.
  */
 
-import { decodeValue, parseTimestamp, type DecodedValue, type JsonValue } from './value-decoder';
+import {
+  decodeValue,
+  parseTimestamp,
+  validDateMs,
+  type DecodedValue,
+  type JsonValue
+} from './value-decoder';
 
 export type NodeType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
 export type PathSegment = string | number;
@@ -38,6 +44,9 @@ export interface BuildTreeOptions {
   nowMs?: number;
 }
 
+/** Deeper containers are shown as JSON text, so hostile nesting can't overflow the stack. */
+export const MAX_TREE_DEPTH = 100;
+
 const TIME_CLAIMS = new Set([
   'exp',
   'iat',
@@ -51,11 +60,12 @@ const TIME_CLAIMS = new Set([
 export function buildTree(
   value: JsonValue,
   options: BuildTreeOptions = {}
-): { root: TreeNode; truncated: boolean } {
+): { root: TreeNode; truncated: boolean; tooDeep: boolean } {
   const maxNodes = options.maxNodes ?? 5000;
   const decodeEmbedded = options.decodeEmbedded ?? true;
   let count = 0;
   let truncated = false;
+  let tooDeep = false;
 
   const visit = (
     current: JsonValue,
@@ -64,7 +74,12 @@ export function buildTree(
     depth: number
   ): TreeNode => {
     count += 1;
-    const type = nodeType(current);
+    let type = nodeType(current);
+    if ((type === 'object' || type === 'array') && depth >= MAX_TREE_DEPTH) {
+      tooDeep = true;
+      type = 'string';
+      current = deepText(current);
+    }
     const node: TreeNode = {
       id: path.length === 0 ? '$' : formatPath(path, 'jsonpath'),
       key,
@@ -109,7 +124,17 @@ export function buildTree(
     return node;
   };
 
-  return { root: visit(value, null, [], 0), truncated };
+  return { root: visit(value, null, [], 0), truncated, tooDeep };
+}
+
+/** JSON text for a container too deep to draw, without recursing in JS. */
+function deepText(value: JsonValue): string {
+  try {
+    const text = JSON.stringify(value);
+    return text.length > 2000 ? `${text.slice(0, 2000)}…` : text;
+  } catch {
+    return '[nested too deeply to show]';
+  }
 }
 
 function nodeType(value: JsonValue): NodeType {
@@ -131,7 +156,7 @@ function detectTimestamp(value: JsonValue, key: PathSegment | null): number | nu
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (typeof key === 'string' && TIME_CLAIMS.has(key) && value > 0) {
       // JWT-style claims are seconds; tolerate milliseconds too.
-      return value > 1e12 ? value : value * 1000;
+      return validDateMs(value > 1e12 ? value : value * 1000);
     }
     return parseTimestamp(String(value));
   }
