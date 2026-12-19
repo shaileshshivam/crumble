@@ -1,411 +1,818 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Breakable } from '../../components/value/Breakable';
+import { CopyButton } from '../../components/value/CopyButton';
 import { ValueViewer } from '../../components/value/ValueViewer';
-import { ChevronIcon } from '../../components/value/icons';
 import {
-  CACHE_PAGE,
-  RECORD_PAGE,
-  type CacheEntry,
-  type CacheInfo,
-  type CacheResponse,
-  type DbInfo,
-  type DbRecord,
-  type DbStoreInfo
+  ArchiveIcon,
+  BackIcon,
+  ChevronIcon,
+  DocIcon,
+  GlobeIcon,
+  KindIcons,
+  SearchIcon,
+  TableIcon
+} from '../../components/value/icons';
+import type {
+  CacheEntry,
+  CacheInfo,
+  CacheResponse,
+  DbInfo,
+  DbRecord,
+  DbRecordValue,
+  DbStoreInfo
 } from '../../services/site-data';
+import type { SiteDataStep } from '../../state/app-state';
 import { useAppState, useController } from '../app-context';
+import { copyText } from '../../lib/clipboard';
+import { formatBytes } from '../format';
 import { Sheet } from './Detail';
+import { onListKeyDown } from './list-keys';
+import { EmptyState, ErrorState, ListSkeleton } from './Status';
 
-type View =
-  | { kind: 'home'; tab: 'idb' | 'cache' }
-  | { kind: 'store'; db: string; store: DbStoreInfo }
-  | { kind: 'record'; db: string; store: string; record: DbRecord }
-  | { kind: 'cache'; cache: CacheInfo }
-  | { kind: 'entry'; cache: string; entry: CacheEntry };
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+const notify = (controller: ReturnType<typeof useController>) => (label: string) =>
+  controller.notify(label.replace(/^Copy\b/, 'Copied'), 'success');
+
+/** The search box, settled: list reads wait until typing pauses. */
+function useSettledSearch(delay = 250): string {
+  const search = useAppState((s) => s.search);
+  const [settled, setSettled] = useState(search);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(search.trim()), search ? delay : 0);
+    return () => clearTimeout(timer);
+  }, [search, delay]);
+  return settled;
+}
 
 type Load<T> =
   | { status: 'loading' }
   | { status: 'error'; error: string }
   | { status: 'ready'; data: T };
 
+const message = (error: unknown) => (error instanceof Error ? error.message : 'Could not be read.');
+
 /** Runs a read when its inputs change; keeps only the latest answer. */
-function useRead<T>(read: () => Promise<T>, deps: unknown[]): [Load<T>, () => void] {
+function useRead<T>(read: () => Promise<T>, deps: unknown[]): Load<T> {
   const [state, setState] = useState<Load<T>>({ status: 'loading' });
-  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let current = true;
     setState({ status: 'loading' });
     read().then(
       (data) => current && setState({ status: 'ready', data }),
-      (error: unknown) =>
-        current &&
-        setState({
-          status: 'error',
-          error: error instanceof Error ? error.message : 'Could not be read.'
-        })
+      (error: unknown) => current && setState({ status: 'error', error: message(error) })
     );
     return () => {
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, nonce]);
-  return [state, () => setNonce((n) => n + 1)];
+  }, deps);
+  return state;
 }
 
-function Status<T>({
-  load,
-  empty,
-  children
-}: {
-  load: Load<T>;
-  empty: (data: T) => string | null;
-  children: (data: T) => ReactNode;
-}) {
-  if (load.status === 'loading') return <p className="p-sd-note">Reading…</p>;
-  if (load.status === 'error')
-    return (
-      <p className="p-sd-note is-error" role="status">
-        {load.error}
-      </p>
+interface Page<T> {
+  items: T[];
+  more: boolean;
+}
+
+interface PagedState<T, M> {
+  status: 'loading' | 'ready' | 'error';
+  items: T[];
+  more: boolean;
+  meta: M | null;
+  error: string;
+  loadingMore: boolean;
+}
+
+/**
+ * A list read in pages: the first page when the inputs change, the next
+ * one on "Load more". Answers to older inputs are dropped.
+ */
+function usePaged<T, M>(read: (offset: number) => Promise<Page<T> & { meta: M }>, deps: unknown[]) {
+  const [state, setState] = useState<PagedState<T, M>>({
+    status: 'loading',
+    items: [],
+    more: false,
+    meta: null,
+    error: '',
+    loadingMore: false
+  });
+  const seq = useRef(0);
+  const latest = useRef({ read, count: 0, busy: false });
+  useEffect(() => {
+    latest.current.read = read;
+    latest.current.count = state.items.length;
+  });
+
+  useEffect(() => {
+    const mine = ++seq.current;
+    latest.current.busy = false;
+    setState((s) => ({ ...s, status: 'loading', loadingMore: false }));
+    read(0).then(
+      (page) =>
+        mine === seq.current &&
+        setState({
+          status: 'ready',
+          items: page.items,
+          more: page.more,
+          meta: page.meta,
+          error: '',
+          loadingMore: false
+        }),
+      (error: unknown) =>
+        mine === seq.current &&
+        setState({
+          status: 'error',
+          items: [],
+          more: false,
+          meta: null,
+          error: message(error),
+          loadingMore: false
+        })
     );
-  const message = empty(load.data);
-  return message ? <p className="p-sd-note">{message}</p> : <>{children(load.data)}</>;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  const loadMore = useCallback(() => {
+    if (latest.current.busy) return;
+    latest.current.busy = true;
+    const mine = seq.current;
+    setState((s) => ({ ...s, loadingMore: true }));
+    latest.current.read(latest.current.count).then(
+      (page) => {
+        if (mine !== seq.current) return;
+        latest.current.busy = false;
+        setState((now) => ({
+          ...now,
+          items: [...now.items, ...page.items],
+          more: page.more,
+          meta: page.meta,
+          loadingMore: false
+        }));
+      },
+      (error: unknown) => {
+        if (mine !== seq.current) return;
+        latest.current.busy = false;
+        setState((now) => ({ ...now, loadingMore: false, more: false, error: message(error) }));
+      }
+    );
+  }, []);
+
+  return { ...state, loadMore };
 }
 
-function Item({
+// ── rows ─────────────────────────────────────────────────────
+
+function DataRow({
+  icon,
+  kind,
   title,
   sub,
-  onOpen,
-  mono = true
+  meta,
+  mono = true,
+  subMono = true,
+  label,
+  onOpen
 }: {
-  title: string;
-  sub?: string;
-  onOpen(): void;
+  icon: ReactNode;
+  kind: 'db' | 'store' | 'record' | 'cache' | 'request';
+  title: ReactNode;
+  sub?: ReactNode;
+  meta?: ReactNode;
   mono?: boolean;
+  /** The second line is code (a value) rather than a description. */
+  subMono?: boolean;
+  label: string;
+  onOpen(): void;
 }) {
   return (
-    <li>
-      <button type="button" className="p-sd-item" onClick={onOpen}>
-        <span className="p-sd-item-text">
-          <span className={`p-sd-item-title${mono ? ' is-mono' : ''}`}>{title}</span>
-          {sub ? <span className="p-sd-item-sub">{sub}</span> : null}
+    <li className="p-row p-sd-row">
+      <button type="button" className="p-row-main" onClick={onOpen} aria-label={label}>
+        <span className="p-row-icon" data-kind={kind} aria-hidden="true">
+          {icon}
         </span>
-        <ChevronIcon size={14} />
+        <span className="p-row-text">
+          <span className="p-row-title">
+            <span className={`p-row-name${mono ? ' is-mono' : ''}`}>{title}</span>
+          </span>
+          {sub ? <span className={`p-row-preview${subMono ? '' : ' is-sans'}`}>{sub}</span> : null}
+        </span>
+        {meta ? <span className="p-row-meta">{meta}</span> : null}
+        <ChevronIcon size={13} className="p-sd-chev" />
       </button>
     </li>
   );
 }
 
-function Pager({
-  offset,
-  size,
+function MoreButton({
+  shown,
   total,
-  onMove
+  noun,
+  loading,
+  onMore
 }: {
-  offset: number;
-  size: number;
-  total: number;
-  onMove(offset: number): void;
+  shown: number;
+  total: number | null;
+  noun: string;
+  loading: boolean;
+  onMore(): void;
 }) {
-  if (total <= size) return null;
   return (
-    <div className="p-sd-pager">
-      <span>
-        {offset + 1}–{Math.min(offset + size, total)} of {total.toLocaleString()}
-      </span>
-      <span className="p-spacer" />
-      <button
-        type="button"
-        className="p-btn"
-        disabled={offset === 0}
-        onClick={() => onMove(Math.max(0, offset - size))}
-      >
-        Previous
+    <li className="p-more">
+      <button type="button" className="p-btn is-small" disabled={loading} onClick={onMore}>
+        {loading
+          ? 'Reading…'
+          : total !== null
+            ? `Load more · ${shown.toLocaleString()} of ${plural(total, noun)}`
+            : 'Load more'}
       </button>
-      <button
-        type="button"
-        className="p-btn"
-        disabled={offset + size >= total}
-        onClick={() => onMove(offset + size)}
-      >
-        Next
+    </li>
+  );
+}
+
+/** The title block of a store or cache, with the way back. */
+function LevelHead({
+  back,
+  icon,
+  title,
+  meta
+}: {
+  back: string;
+  icon: ReactNode;
+  title: string;
+  meta: ReactNode;
+}) {
+  const controller = useController();
+  return (
+    <div className="p-sd-head">
+      <button type="button" className="p-sd-up" onClick={() => controller.siteData.back(0)}>
+        <BackIcon size={14} />
+        {back}
       </button>
+      <div className="p-sd-title">
+        <span className="p-sd-title-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <h2 className="p-sd-name" title={title}>
+          <Breakable text={title} />
+        </h2>
+      </div>
+      <p className="p-sd-meta">{meta}</p>
     </div>
   );
 }
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+// ── overview ─────────────────────────────────────────────────
 
-function Databases({ open }: { open(view: View): void }) {
+function matches(text: string, query: string) {
+  return text.toLowerCase().includes(query);
+}
+
+function Overview() {
   const controller = useController();
-  const [load, retry] = useRead(() => controller.siteData.databases(), []);
+  const siteData = useAppState((s) => s.siteData);
+  const search = useAppState((s) => s.search.trim().toLowerCase());
+  const open = (step: SiteDataStep) => controller.siteData.open(step);
+
+  const databases = search
+    ? siteData.databases
+        .map((db) =>
+          matches(db.name, search)
+            ? db
+            : { ...db, stores: db.stores.filter((store) => matches(store.name, search)) }
+        )
+        .filter((db) => matches(db.name, search) || db.stores.length > 0)
+    : siteData.databases;
+  const caches = search
+    ? siteData.caches.filter((cache) => matches(cache.name, search))
+    : siteData.caches;
+
+  if (search && databases.length === 0 && caches.length === 0) {
+    return (
+      <EmptyState
+        icon={<SearchIcon size={20} />}
+        title="Nothing matches"
+        text="Search looks at database, store and cache names here. Open a store or cache to search inside it."
+        action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+      />
+    );
+  }
+
+  const storeCount = siteData.databases.reduce((n, db) => n + db.stores.length, 0);
+
   return (
-    <Status
-      load={load}
-      empty={({ databases }) =>
-        databases.length ? null : 'No IndexedDB databases on this page’s origin.'
-      }
-    >
-      {({ databases }) => (
-        <>
-          {databases.map((db: DbInfo) => (
-            <section key={db.name} className="p-rec-section" aria-label={`Database ${db.name}`}>
-              <h3 className="p-rec-section-title">
-                <span className="is-mono">{db.name}</span>
-                <span className="p-group-count">v{db.version}</span>
-              </h3>
+    <div className="p-sd" onKeyDown={onListKeyDown}>
+      <section className="p-sd-section" aria-label="IndexedDB">
+        <h2 className="p-sd-section-head">
+          IndexedDB
+          {siteData.databases.length ? (
+            <span className="p-sd-section-count">
+              {plural(siteData.databases.length, 'database')} · {plural(storeCount, 'store')}
+            </span>
+          ) : null}
+        </h2>
+        {siteData.dbError ? (
+          <p className="p-sd-note is-error">{siteData.dbError}</p>
+        ) : databases.length === 0 ? (
+          <p className="p-sd-note">This site keeps no IndexedDB databases.</p>
+        ) : (
+          databases.map((db: DbInfo) => (
+            <div key={db.name} className="p-sd-db">
+              <div className="p-sd-db-head">
+                <KindIcons.storage size={13} />
+                <span className="p-sd-db-name" title={db.name}>
+                  {db.name}
+                </span>
+                <span className="p-sd-db-version" title="Database version">
+                  v{db.version}
+                </span>
+              </div>
               {db.error ? (
                 <p className="p-sd-note is-error">{db.error}</p>
               ) : db.stores.length === 0 ? (
                 <p className="p-sd-note">No object stores.</p>
               ) : (
-                <ul className="p-sd-list">
+                <ul className="p-list">
                   {db.stores.map((store) => (
-                    <Item
+                    <DataRow
                       key={store.name}
+                      kind="store"
+                      icon={<TableIcon size={15} />}
                       title={store.name}
-                      sub={[
-                        plural(store.count, 'record'),
-                        store.keyPath
-                          ? `key: ${store.keyPath}`
-                          : store.autoIncrement
-                            ? 'auto key'
-                            : 'out-of-line key',
-                        store.indexes.length ? plural(store.indexes.length, 'index', 'indexes') : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      label={`${store.name}, ${plural(store.count, 'record')}`}
+                      sub={storeSummary(store)}
+                      subMono={false}
+                      meta={store.count.toLocaleString()}
                       onOpen={() => open({ kind: 'store', db: db.name, store })}
                     />
                   ))}
                 </ul>
               )}
-            </section>
-          ))}
-          <button type="button" className="p-link-btn" onClick={retry}>
-            Read again
-          </button>
-        </>
-      )}
-    </Status>
-  );
-}
-
-function Records({ db, store, open }: { db: string; store: DbStoreInfo; open(view: View): void }) {
-  const controller = useController();
-  const [offset, setOffset] = useState(0);
-  const [load] = useRead(
-    () => controller.siteData.records(db, store.name, offset),
-    [db, store.name, offset]
-  );
-  return (
-    <>
-      <h2 className="p-tl-heading is-mono">{store.name}</h2>
-      <p className="p-sheet-sub">
-        In <span className="is-mono">{db}</span>
-        {store.keyPath ? ` · key path ${store.keyPath}` : ''}
-      </p>
-      <Status load={load} empty={({ total }) => (total ? null : 'This store is empty.')}>
-        {({ total, records }) => (
-          <>
-            <ul className="p-sd-list" aria-label="Records">
-              {records.map((record, index) => (
-                <Item
-                  key={`${offset + index}`}
-                  title={record.key}
-                  sub={record.value.length > 120 ? `${record.value.slice(0, 120)}…` : record.value}
-                  onOpen={() => open({ kind: 'record', db, store: store.name, record })}
-                />
-              ))}
-            </ul>
-            <Pager offset={offset} size={RECORD_PAGE} total={total} onMove={setOffset} />
-          </>
+            </div>
+          ))
         )}
-      </Status>
-    </>
-  );
-}
+      </section>
 
-function Caches({ open }: { open(view: View): void }) {
-  const controller = useController();
-  const [load, retry] = useRead(() => controller.siteData.caches(), []);
-  return (
-    <Status
-      load={load}
-      empty={({ caches }) => (caches.length ? null : 'No Cache Storage on this page’s origin.')}
-    >
-      {({ caches }) => (
-        <>
-          <ul className="p-sd-list" aria-label="Caches">
+      <section className="p-sd-section" aria-label="Cache Storage">
+        <h2 className="p-sd-section-head">
+          Cache Storage
+          {siteData.caches.length ? (
+            <span className="p-sd-section-count">{plural(siteData.caches.length, 'cache')}</span>
+          ) : null}
+        </h2>
+        {siteData.cacheError ? (
+          <p className="p-sd-note is-error">{siteData.cacheError}</p>
+        ) : caches.length === 0 ? (
+          <p className="p-sd-note">
+            {search ? 'No cache names match.' : 'This site keeps no Cache Storage.'}
+          </p>
+        ) : (
+          <ul className="p-list">
             {caches.map((cache: CacheInfo) => (
-              <Item
+              <DataRow
                 key={cache.name}
+                kind="cache"
+                icon={<ArchiveIcon size={15} />}
                 title={cache.name}
-                sub={plural(cache.count, 'entry', 'entries')}
+                label={`${cache.name}, ${plural(cache.count, 'request')}`}
+                sub={plural(cache.count, 'cached request')}
+                subMono={false}
+                meta={cache.count.toLocaleString()}
                 onOpen={() => open({ kind: 'cache', cache })}
               />
             ))}
           </ul>
-          <button type="button" className="p-link-btn" onClick={retry}>
-            Read again
-          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function storeSummary(store: DbStoreInfo) {
+  return [
+    store.keyPath ? `key ${store.keyPath}` : store.autoIncrement ? 'auto key' : 'own keys',
+    store.indexes.length ? plural(store.indexes.length, 'index', 'indexes') : ''
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+// ── a store's records ────────────────────────────────────────
+
+function Records({ db, store }: { db: string; store: DbStoreInfo }) {
+  const controller = useController();
+  const revision = useAppState((s) => s.siteData.revision);
+  const query = useSettledSearch();
+  const list = usePaged(
+    async (offset) => {
+      const page = await controller.siteData.records(db, store.name, offset, query);
+      return {
+        items: page.records,
+        more: page.more,
+        meta: { total: page.total, partial: page.partial }
+      };
+    },
+    [db, store.name, query, revision]
+  );
+  const total = list.meta?.total ?? store.count;
+
+  return (
+    <div className="p-sd" onKeyDown={onListKeyDown}>
+      <LevelHead
+        back="All data"
+        icon={<TableIcon size={16} />}
+        title={store.name}
+        meta={
+          <>
+            <span className="is-mono">{db}</span> · {plural(total, 'record')} ·{' '}
+            {storeSummary(store)}
+          </>
+        }
+      />
+      {list.status === 'loading' ? (
+        <ListSkeleton />
+      ) : list.status === 'error' ? (
+        <ErrorState text={list.error} onRetry={() => void controller.siteData.load()} />
+      ) : list.items.length === 0 ? (
+        query ? (
+          <EmptyState
+            compact
+            icon={<SearchIcon size={20} />}
+            title="No records match"
+            text={
+              list.meta?.partial
+                ? `Searched the first 10,000 keys and values for “${query}”.`
+                : `No key or value contains “${query}”.`
+            }
+            action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+          />
+        ) : (
+          <EmptyState
+            compact
+            icon={<TableIcon size={20} />}
+            title="Empty store"
+            text="This store has no records."
+          />
+        )
+      ) : (
+        <>
+          {query ? (
+            <p className="p-sd-note">
+              Records whose key or value contains “{query}”
+              {list.meta?.partial ? ', within the first 10,000' : ''}.
+            </p>
+          ) : null}
+          <ul className="p-list" aria-label="Records">
+            {list.items.map((record) => (
+              <RecordRow key={record.position} db={db} store={store} record={record} />
+            ))}
+            {list.more ? (
+              <MoreButton
+                shown={list.items.length}
+                total={query ? null : total}
+                noun="record"
+                loading={list.loadingMore}
+                onMore={list.loadMore}
+              />
+            ) : null}
+          </ul>
         </>
       )}
-    </Status>
+    </div>
   );
 }
 
-function shortUrl(url: string, origin: string) {
-  return url.startsWith(`${origin}/`) ? url.slice(origin.length) : url;
-}
-
-function CacheEntries({ cache, open }: { cache: CacheInfo; open(view: View): void }) {
+function RecordRow({ db, store, record }: { db: string; store: DbStoreInfo; record: DbRecord }) {
   const controller = useController();
-  const origin = useAppState((s) => s.tab.origin);
-  const [offset, setOffset] = useState(0);
-  const [load] = useRead(
-    () => controller.siteData.cacheEntries(cache.name, offset),
-    [cache.name, offset]
-  );
   return (
-    <>
-      <h2 className="p-tl-heading is-mono">{cache.name}</h2>
-      <p className="p-sheet-sub">Cached requests and their responses.</p>
-      <Status load={load} empty={({ total }) => (total ? null : 'This cache is empty.')}>
-        {({ total, entries }) => (
-          <>
-            <ul className="p-sd-list" aria-label="Cached requests">
-              {entries.map((entry, index) => (
-                <Item
-                  key={`${offset + index}`}
-                  title={shortUrl(entry.url, origin)}
-                  {...(entry.method !== 'GET' ? { sub: entry.method } : {})}
-                  onOpen={() => open({ kind: 'entry', cache: cache.name, entry })}
-                />
-              ))}
-            </ul>
-            <Pager offset={offset} size={CACHE_PAGE} total={total} onMove={setOffset} />
-          </>
-        )}
-      </Status>
-    </>
+    <DataRow
+      kind="record"
+      icon={<DocIcon size={15} />}
+      title={record.key || '(empty key)'}
+      label={`Record ${record.key}`}
+      sub={record.preview || '(empty)'}
+      meta={formatBytes(record.length)}
+      onOpen={() => controller.siteData.open({ kind: 'record', db, store, record })}
+    />
   );
 }
 
-function CachedResponse({ cache, entry }: { cache: string; entry: CacheEntry }) {
+// ── a cache's requests ───────────────────────────────────────
+
+function splitUrl(url: string, origin: string): { path: string; host: string } {
+  try {
+    const parsed = new URL(url);
+    return {
+      path: `${parsed.pathname}${parsed.search}${parsed.hash}` || '/',
+      host: parsed.origin === origin ? '' : parsed.host
+    };
+  } catch {
+    return { path: url, host: '' };
+  }
+}
+
+function CacheEntries({ cache }: { cache: CacheInfo }) {
   const controller = useController();
-  const [load] = useRead(
-    () => controller.siteData.cacheResponse(cache, entry),
-    [cache, entry.url, entry.method]
+  const origin = useAppState((s) => s.siteData.origin);
+  const revision = useAppState((s) => s.siteData.revision);
+  const query = useSettledSearch();
+  const list = usePaged(
+    async (offset) => {
+      const page = await controller.siteData.cacheEntries(cache.name, offset, query);
+      return {
+        items: page.entries,
+        more: offset + page.entries.length < page.matched,
+        meta: { total: page.total, matched: page.matched }
+      };
+    },
+    [cache.name, query, revision]
   );
+  const total = list.meta?.total ?? cache.count;
+
   return (
-    <>
-      <h2 className="p-tl-heading p-sd-url">{entry.url}</h2>
-      <p className="p-sheet-sub">
-        {entry.method} · in <span className="is-mono">{cache}</span>
-      </p>
-      <Status<CacheResponse> load={load} empty={() => null}>
-        {(response) => (
-          <>
-            <dl className="p-sd-props">
-              <div className="p-sd-prop">
-                <dt>Status</dt>
-                <dd>
-                  {response.status} {response.statusText}
-                  {response.type !== 'basic' ? ` · ${response.type}` : ''}
-                </dd>
-              </div>
-              {response.headers.map(([name, value]) => (
-                <div key={name} className="p-sd-prop">
-                  <dt>{name}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <h3 className="p-rec-section-title">Body</h3>
-            {response.bodyNote ? <p className="p-sd-note">{response.bodyNote}</p> : null}
-            {response.body !== null ? <ValueViewer name="body" raw={response.body} /> : null}
-          </>
-        )}
-      </Status>
-    </>
-  );
-}
-
-export function SiteDataSheet() {
-  const controller = useController();
-  const origin = useAppState((s) => s.tab.origin);
-  const [stack, setStack] = useState<View[]>([{ kind: 'home', tab: 'idb' }]);
-  const view = stack[stack.length - 1]!;
-  const open = (next: View) => setStack((s) => [...s, next]);
-  const back = () => (stack.length > 1 ? setStack((s) => s.slice(0, -1)) : controller.close());
-
-  let body: ReactNode;
-  switch (view.kind) {
-    case 'home':
-      body = (
+    <div className="p-sd" onKeyDown={onListKeyDown}>
+      <LevelHead
+        back="All data"
+        icon={<ArchiveIcon size={16} />}
+        title={cache.name}
+        meta={`Cache Storage · ${plural(total, 'request')}`}
+      />
+      {list.status === 'loading' ? (
+        <ListSkeleton />
+      ) : list.status === 'error' ? (
+        <ErrorState text={list.error} onRetry={() => void controller.siteData.load()} />
+      ) : list.items.length === 0 ? (
+        query ? (
+          <EmptyState
+            compact
+            icon={<SearchIcon size={20} />}
+            title="No requests match"
+            text={`No cached URL contains “${query}”.`}
+            action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+          />
+        ) : (
+          <EmptyState
+            compact
+            icon={<ArchiveIcon size={20} />}
+            title="Empty cache"
+            text="Nothing is cached here."
+          />
+        )
+      ) : (
         <>
-          <h2 className="p-tl-heading">Site data</h2>
-          <p className="p-sheet-sub">
-            IndexedDB and Cache Storage of {origin || 'this page'}. Read-only.
-          </p>
-          <div className="p-segment is-small p-sd-tabs" role="tablist" aria-label="Kind of data">
-            {(
-              [
-                ['idb', 'IndexedDB'],
-                ['cache', 'Cache Storage']
-              ] as const
-            ).map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={view.tab === tab}
-                className={view.tab === tab ? 'is-on' : ''}
-                onClick={() => setStack([{ kind: 'home', tab }])}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {view.tab === 'idb' ? <Databases open={open} /> : <Caches open={open} />}
-        </>
-      );
-      break;
-    case 'store':
-      body = <Records db={view.db} store={view.store} open={open} />;
-      break;
-    case 'record':
-      body = (
-        <>
-          <h2 className="p-tl-heading is-mono">{view.record.key}</h2>
-          <p className="p-sheet-sub">
-            <span className="is-mono">
-              {view.db} › {view.store}
-            </span>
-          </p>
-          {view.record.truncated ? (
-            <p className="p-sd-note">Showing the first 256 KB of this record.</p>
+          {query ? (
+            <p className="p-sd-note">
+              {plural(list.meta?.matched ?? 0, 'URL')} containing “{query}”.
+            </p>
           ) : null}
-          <ValueViewer name={view.record.key} raw={view.record.value} />
+          <ul className="p-list" aria-label="Cached requests">
+            {list.items.map((entry, index) => {
+              const { path, host } = splitUrl(entry.url, origin);
+              return (
+                <DataRow
+                  key={`${index}:${entry.method}:${entry.url}`}
+                  kind="request"
+                  icon={<GlobeIcon size={15} />}
+                  title={path}
+                  label={`${entry.method} ${entry.url}`}
+                  {...(host ? { sub: host } : {})}
+                  {...(entry.method !== 'GET'
+                    ? { meta: <span className="p-tag">{entry.method}</span> }
+                    : {})}
+                  onOpen={() => controller.siteData.open({ kind: 'entry', cache, entry })}
+                />
+              );
+            })}
+            {list.more ? (
+              <MoreButton
+                shown={list.items.length}
+                total={query ? (list.meta?.matched ?? null) : total}
+                noun="request"
+                loading={list.loadingMore}
+                onMore={list.loadMore}
+              />
+            ) : null}
+          </ul>
         </>
-      );
-      break;
-    case 'cache':
-      body = <CacheEntries cache={view.cache} open={open} />;
-      break;
-    case 'entry':
-      body = <CachedResponse cache={view.cache} entry={view.entry} />;
-      break;
+      )}
+    </div>
+  );
+}
+
+// ── the tab's body and its detail sheets ─────────────────────
+
+/** The Data tab: an overview, then a store's records or a cache's requests. */
+export function SiteDataBody() {
+  const controller = useController();
+  const siteData = useAppState((s) => s.siteData);
+  const tab = useAppState((s) => s.tab);
+  const access = useAppState((s) => s.access);
+
+  if (!tab.isWebPage) {
+    return (
+      <EmptyState
+        icon={<GlobeIcon size={20} />}
+        title="Not a website"
+        text="Browser pages don’t keep IndexedDB or Cache Storage."
+      />
+    );
+  }
+  // The access banner above explains what's missing.
+  if (access && !access.site) return null;
+  if (siteData.status === 'idle' || siteData.status === 'loading') return <ListSkeleton />;
+  if (siteData.status === 'error') {
+    return (
+      <ErrorState
+        text={siteData.dbError ?? 'Site data could not be read.'}
+        onRetry={() => void controller.siteData.load()}
+      />
+    );
   }
 
+  // The list under an open record or response stays where it was.
+  const list = siteData.path
+    .filter((step) => step.kind === 'store' || step.kind === 'cache')
+    .at(-1);
+  if (list?.kind === 'store')
+    return <Records key={list.db + list.store.name} db={list.db} store={list.store} />;
+  if (list?.kind === 'cache') return <CacheEntries key={list.cache.name} cache={list.cache} />;
+  return <Overview />;
+}
+
+/** A record or a cached response, over the list it came from. */
+export function SiteDataDetail() {
+  const step = useAppState((s) => s.siteData.path.at(-1));
+  if (step?.kind === 'record') return <RecordSheet {...step} />;
+  if (step?.kind === 'entry') return <ResponseSheet {...step} />;
+  return null;
+}
+
+function RecordSheet({ db, store, record }: { db: string; store: DbStoreInfo; record: DbRecord }) {
+  const controller = useController();
+  const revision = useAppState((s) => s.siteData.revision);
+  const load = useRead<DbRecordValue>(
+    () => controller.siteData.record(db, store.name, record),
+    [db, store.name, record.position, record.key, revision]
+  );
+  const onCopied = notify(controller);
   return (
     <Sheet
-      label="Site data"
-      backLabel="Back"
-      onBack={back}
-      footer={<span className="p-foot-hint">Read-only. Top frame only.</span>}
+      label="Record"
+      backLabel={store.name}
+      onBack={() => controller.siteData.back()}
+      footer={
+        <>
+          <button
+            type="button"
+            className="p-btn is-primary is-grow"
+            disabled={load.status !== 'ready'}
+            onClick={async () =>
+              load.status === 'ready' &&
+              (await copyText(load.data.value)) &&
+              onCopied('Copied value')
+            }
+          >
+            Copy value
+          </button>
+          <span className="p-foot-hint">Read-only</span>
+        </>
+      }
     >
-      {body}
+      <div className="p-sd-detail-head">
+        <h2 className="p-sd-key" title={record.key}>
+          <Breakable text={record.key || '(empty key)'} />
+        </h2>
+        <CopyButton text={record.key} label="Copy key" onCopied={onCopied} />
+      </div>
+      <p className="p-sheet-sub">
+        <span className="is-mono">{db}</span> › <span className="is-mono">{store.name}</span>
+        {store.keyPath ? ` · key ${store.keyPath}` : ''}
+      </p>
+      {load.status === 'loading' ? (
+        <p className="p-sd-note">Reading…</p>
+      ) : load.status === 'error' ? (
+        <p className="p-sd-note is-error" role="status">
+          {load.error}
+        </p>
+      ) : (
+        <>
+          {load.data.truncated ? (
+            <p className="p-sd-note">
+              A large record: showing the first 256 KB of {load.data.length.toLocaleString()}{' '}
+              characters.
+            </p>
+          ) : null}
+          <ValueViewer name={record.key} raw={load.data.value} />
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function statusTone(status: number) {
+  if (status === 0) return '';
+  if (status < 300) return ' is-good';
+  if (status < 400) return '';
+  return ' is-warn';
+}
+
+function ResponseSheet({ cache, entry }: { cache: CacheInfo; entry: CacheEntry }) {
+  const controller = useController();
+  const origin = useAppState((s) => s.siteData.origin);
+  const revision = useAppState((s) => s.siteData.revision);
+  const load = useRead<CacheResponse>(
+    () => controller.siteData.cacheResponse(cache.name, entry),
+    [cache.name, entry.url, entry.method, revision]
+  );
+  const onCopied = notify(controller);
+  const { path, host } = splitUrl(entry.url, origin);
+  return (
+    <Sheet
+      label="Cached response"
+      backLabel={cache.name}
+      onBack={() => controller.siteData.back()}
+      footer={
+        <>
+          <button
+            type="button"
+            className="p-btn is-primary is-grow"
+            disabled={load.status !== 'ready' || load.data.body === null}
+            onClick={async () =>
+              load.status === 'ready' &&
+              load.data.body !== null &&
+              (await copyText(load.data.body)) &&
+              onCopied('Copied body')
+            }
+          >
+            Copy body
+          </button>
+          <button
+            type="button"
+            className="p-btn"
+            onClick={async () => (await copyText(entry.url)) && onCopied('Copied URL')}
+          >
+            Copy URL
+          </button>
+        </>
+      }
+    >
+      <div className="p-sd-detail-head">
+        <h2 className="p-sd-key" title={entry.url}>
+          <Breakable text={path} />
+        </h2>
+      </div>
+      <p className="p-sheet-sub">
+        {entry.method} · {host || origin.replace(/^https:\/\//, '')} · in{' '}
+        <span className="is-mono">{cache.name}</span>
+      </p>
+      {load.status === 'loading' ? (
+        <p className="p-sd-note">Reading…</p>
+      ) : load.status === 'error' ? (
+        <p className="p-sd-note is-error" role="status">
+          {load.error}
+        </p>
+      ) : (
+        <>
+          <div className="p-sd-status">
+            <span className={`p-tag${statusTone(load.data.status)}`}>
+              {load.data.status === 0 ? 'Opaque' : load.data.status} {load.data.statusText}
+            </span>
+            {load.data.type !== 'basic' && load.data.status !== 0 ? (
+              <span className="p-tag">{load.data.type}</span>
+            ) : null}
+            {load.data.bodyLength !== null ? (
+              <span className="p-sd-size">{formatBytes(load.data.bodyLength)}</span>
+            ) : null}
+          </div>
+          {load.data.headers.length ? (
+            <section className="p-sd-block" aria-label="Headers">
+              <h3 className="p-sd-block-title">
+                Headers <span className="p-sd-section-count">{load.data.headers.length}</span>
+              </h3>
+              <dl className="p-sd-props">
+                {load.data.headers.map(([name, value]) => (
+                  <div key={name} className="p-sd-prop">
+                    <dt>{name}</dt>
+                    <dd>
+                      <Breakable text={value} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ) : null}
+          <section className="p-sd-block" aria-label="Body">
+            <h3 className="p-sd-block-title">Body</h3>
+            {load.data.bodyNote ? <p className="p-sd-note">{load.data.bodyNote}</p> : null}
+            {load.data.body !== null ? (
+              <ValueViewer name="body" raw={load.data.body} />
+            ) : load.data.body === null && !load.data.bodyNote ? (
+              <p className="p-sd-note">No body.</p>
+            ) : null}
+          </section>
+        </>
+      )}
     </Sheet>
   );
 }

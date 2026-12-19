@@ -1,5 +1,6 @@
 import type { Cookie, CookieRecord } from '../services/cookies';
 import type { FrameStorage, StorageArea, StorageEntry } from '../services/page-storage';
+import type { CacheEntry, CacheInfo, DbInfo, DbRecord, DbStoreInfo } from '../services/site-data';
 import {
   DEFAULT_SETTINGS,
   type ProfileRecord,
@@ -12,7 +13,33 @@ import type { TimelineEntry } from './timeline';
 import type { ResetPreset } from './reset';
 import type { RecordingResult, Snapshot } from './recording';
 
-export type Scope = 'cookies' | StorageArea;
+/** The panel's tabs: cookies, the two web storage areas, and site data. */
+export type Scope = 'cookies' | StorageArea | 'siteData';
+
+export const isStorageScope = (scope: Scope): scope is StorageArea =>
+  scope === 'localStorage' || scope === 'sessionStorage';
+
+/** A step into site data, below the overview of databases and caches. */
+export type SiteDataStep =
+  | { kind: 'store'; db: string; store: DbStoreInfo }
+  | { kind: 'record'; db: string; store: DbStoreInfo; record: DbRecord }
+  | { kind: 'cache'; cache: CacheInfo }
+  | { kind: 'entry'; cache: CacheInfo; entry: CacheEntry };
+
+/** IndexedDB and Cache Storage of the page's origin (read-only). */
+export interface SiteDataState {
+  status: LoadStatus;
+  origin: string;
+  databases: DbInfo[];
+  caches: CacheInfo[];
+  /** Why databases or caches couldn't be read; the other may still show. */
+  dbError: string | null;
+  cacheError: string | null;
+  /** Where the user is: empty for the overview. */
+  path: SiteDataStep[];
+  /** Bumped on every read, so open views read again too. */
+  revision: number;
+}
 export type SiteMode = 'site' | 'all';
 export type CookieFilter = 'all' | 'pinned' | 'session' | 'issues' | 'partitioned';
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -38,7 +65,6 @@ export type Overlay =
   | { kind: 'palette' }
   | { kind: 'timeline' }
   | { kind: 'settings' }
-  | { kind: 'site-data' }
   | { kind: 'recording' }
   | { kind: 'send-check' }
   | { kind: 'sizes' }
@@ -79,6 +105,7 @@ export interface AppState {
   recordingResult: RecordingResult | null;
 
   storage: StorageState;
+  siteData: SiteDataState;
 
   scope: Scope;
   siteMode: SiteMode;
@@ -126,6 +153,16 @@ export function createInitialState(): AppState {
     recording: null,
     recordingResult: null,
     storage: { area: null, origin: '', entries: [], frames: [], status: 'idle', error: null },
+    siteData: {
+      status: 'idle',
+      origin: '',
+      databases: [],
+      caches: [],
+      dbError: null,
+      cacheError: null,
+      path: [],
+      revision: 0
+    },
     scope: 'cookies',
     siteMode: 'site',
     search: '',

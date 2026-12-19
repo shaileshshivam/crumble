@@ -1,4 +1,4 @@
-import type { AppState } from '../state/app-state';
+import { isStorageScope, type AppState } from '../state/app-state';
 import type { AppController } from '../state/controller';
 import { selectCookieGroups, selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
 import { isCookiePinned } from '../../app/cookie-data.js';
@@ -28,7 +28,7 @@ const FILTER_COMMANDS = {
 export function buildCommands(state: AppState, controller: AppController): Command[] {
   const commands: Command[] = [];
   const isCookies = state.scope === 'cookies';
-  const canEditStorage = !isCookies && state.storage.status === 'ready';
+  const canEditStorage = isStorageScope(state.scope) && state.storage.status === 'ready';
 
   if (isCookies) {
     const visible = selectVisibleCookies(state);
@@ -116,9 +116,9 @@ export function buildCommands(state: AppState, controller: AppController): Comma
           })
       });
     }
-  } else {
+  } else if (isStorageScope(state.scope)) {
     const entries = selectVisibleStorage(state);
-    const area = state.scope as 'localStorage' | 'sessionStorage';
+    const area = state.scope;
     if (canEditStorage) {
       commands.push(
         {
@@ -226,13 +226,6 @@ export function buildCommands(state: AppState, controller: AppController): Comma
       section: 'Actions',
       inMenu: true,
       run: () => controller.open({ kind: 'timeline' })
-    },
-    {
-      id: 'site-data',
-      label: 'IndexedDB and Cache Storage…',
-      section: 'Actions',
-      inMenu: true,
-      run: () => controller.open({ kind: 'site-data' })
     },
     {
       id: 'settings',
@@ -351,7 +344,8 @@ export function buildCommands(state: AppState, controller: AppController): Comma
     [
       ['cookies', 'Cookies', '1'],
       ['localStorage', 'Local storage', '2'],
-      ['sessionStorage', 'Session storage', '3']
+      ['sessionStorage', 'Session storage', '3'],
+      ['siteData', 'Data: IndexedDB and Cache Storage', '4']
     ] as const
   )
     .filter(([scope]) => scope !== state.scope)

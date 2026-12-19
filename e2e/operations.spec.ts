@@ -364,3 +364,80 @@ test.describe('performance with a large profile', () => {
     expect(burstMs).toBeLessThan(5000);
   });
 });
+
+test.describe('performance with large site data', () => {
+  test('a 3,000-record store with a 2 MB record stays quick to list, search and open', async ({
+    openPanel,
+    site
+  }) => {
+    test.setTimeout(90_000);
+    await site.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('big', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('items');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('items', 'readwrite');
+            const store = tx.objectStore('items');
+            for (let i = 0; i < 3000; i += 1) {
+              store.put(
+                {
+                  i,
+                  url: `https://example.com/path/to/resource/${i}?query=${'q'.repeat(i % 50)}`,
+                  tags: Array.from({ length: 20 }, (_, n) => `tag-${n}`)
+                },
+                `item:${String(i).padStart(4, '0')}`
+              );
+            }
+            // One very large record: 2 MB of text and a 20,000-item array.
+            store.put(
+              {
+                blob: 'x'.repeat(2_000_000),
+                rows: Array.from({ length: 20_000 }, (_, n) => ({ n }))
+              },
+              'huge'
+            );
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+        })
+    );
+    const panel = await openPanel();
+    await panel.getByRole('tab', { name: /Data/ }).click();
+    const listStart = Date.now();
+    await panel.getByRole('button', { name: /items, 3,001 records/ }).click();
+    const records = panel.getByRole('list', { name: 'Records' });
+    await expect(records.getByRole('button', { name: 'Record huge' })).toBeVisible();
+    const listMs = Date.now() - listStart;
+    // The list row carries a preview and a size, not the 2 MB value.
+    await expect(records.getByRole('button', { name: 'Record huge' })).toContainText('MB');
+
+    // A search over every key and value.
+    const searchStart = Date.now();
+    await panel.getByRole('searchbox', { name: 'Search' }).fill('resource/2999?');
+    await expect(records.getByRole('button')).toHaveCount(1);
+    const searchMs = Date.now() - searchStart;
+    await panel.getByRole('searchbox', { name: 'Search' }).fill('');
+
+    // Opening the huge record: capped at 256 KB, said so, still readable.
+    const openStart = Date.now();
+    await records.getByRole('button', { name: 'Record huge' }).click();
+    const record = panel.getByRole('region', { name: 'Record' });
+    await expect(record.getByText(/showing the first 256 KB/)).toBeVisible();
+    const openMs = Date.now() - openStart;
+    // Nothing in the sheet scrolls sideways.
+    const overflow = await record
+      .locator('.p-sheet-body')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBe(0);
+
+    console.log('site data performance', JSON.stringify({ listMs, searchMs, openMs }));
+    expect(listMs).toBeLessThan(3000);
+    expect(searchMs).toBeLessThan(5000);
+    expect(openMs).toBeLessThan(3000);
+  });
+});

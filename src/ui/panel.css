@@ -713,6 +713,8 @@ kbd + kbd,
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Long names and values wrap; the sheet itself never scrolls sideways. */
+  overflow-x: hidden;
   padding: 6px 16px 16px;
   display: flex;
   flex-direction: column;
@@ -749,7 +751,7 @@ kbd + kbd,
   margin: 0;
   font: 500 18px/1.3 var(--g-font-mono);
   letter-spacing: -0.02em;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .p-subline {
@@ -1996,6 +1998,7 @@ button.p-tl-name:hover {
 }
 
 .p-tl-heading {
+  overflow-wrap: anywhere;
   margin: 2px 0 6px;
   font: 600 18px/1.2 var(--g-font-sans);
   letter-spacing: -0.01em;
@@ -2715,72 +2718,110 @@ span.p-field-warn {
   min-width: 0;
 }
 
-/* ── Site data (IndexedDB, Cache Storage) ─────────────────── */
+/* ── Data tab: IndexedDB and Cache Storage (read-only) ────── */
 
-.p-sd-tabs {
-  margin: 4px 0 8px;
-}
-
-.p-sd-list {
-  display: grid;
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-}
-
-.p-sd-item {
+.p-sd {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 6px;
-  border: 0;
-  border-bottom: 1px solid var(--g-border);
-  background: transparent;
-  color: var(--g-text-faint);
-  text-align: left;
-  cursor: pointer;
-}
-
-.p-sd-item:hover {
-  background: var(--g-sunken);
-}
-
-.p-sd-list li:last-child .p-sd-item {
-  border-bottom: 0;
-}
-
-.p-sd-item-text {
-  display: grid;
-  flex: 1;
-  gap: 2px;
+  flex-direction: column;
   min-width: 0;
 }
 
-.p-sd-item-title,
-.p-sd-item-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.p-sd-section + .p-sd-section {
+  margin-top: 10px;
 }
 
-.p-sd-item-title {
-  font: 500 13px/1.35 var(--g-font-sans);
-  color: var(--g-text);
+/* Section heading, sticky like the site groups. */
+.p-sd-section-head {
+  position: sticky;
+  top: -4px;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 16px 6px;
+  font: 600 11px/1.2 var(--g-font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-text-sub);
+  background: color-mix(in oklch, var(--g-bg) 88%, transparent);
+  backdrop-filter: blur(10px) saturate(1.4);
 }
 
-.p-sd-item-title.is-mono,
-.p-sheet .is-mono {
-  font-family: var(--g-font-mono);
+.p-sd-section-count {
+  font: 400 11.5px/1.2 var(--g-font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--g-text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
-.p-sd-item-sub {
-  font: 400 12px/1.35 var(--g-font-mono);
+.p-sd-db + .p-sd-db {
+  margin-top: 6px;
+}
+
+.p-sd-db-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 16px 4px;
   color: var(--g-text-faint);
 }
 
+.p-sd-db-name {
+  min-width: 0;
+  font: 550 12.5px/1.3 var(--g-font-mono);
+  color: var(--g-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p-sd-db-version {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: var(--g-radius-xs);
+  background: var(--g-tag-bg);
+  font: 500 10.5px/1 var(--g-font-sans);
+  color: var(--g-text-sub);
+}
+
+/* Rows: the cookie row, with a chevron instead of a copy button. */
+.p-sd-row .p-row-meta,
+.p-sd-row:hover .p-row-meta,
+.p-sd-row:focus-within .p-row-meta {
+  opacity: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.p-row-preview.is-sans {
+  font-family: var(--g-font-sans);
+}
+
+.p-sd-chev {
+  flex: none;
+  color: var(--g-text-faint);
+  transition: transform var(--g-motion-fast);
+}
+
+.p-sd-row:hover .p-sd-chev {
+  color: var(--g-text-sub);
+  transform: translateX(2px);
+}
+
+.p-row-icon[data-kind='store'],
+.p-row-icon[data-kind='cache'] {
+  --kind: var(--g-accent-text);
+}
+
+.p-row-icon[data-kind='record'],
+.p-row-icon[data-kind='request'] {
+  --kind: var(--g-text-sub);
+}
+
 .p-sd-note {
-  margin: 6px 0;
+  margin: 4px 16px 8px;
   font: 400 12.5px/1.45 var(--g-font-sans);
   color: var(--g-text-faint);
 }
@@ -2789,41 +2830,167 @@ span.p-field-warn {
   color: var(--g-warn-text);
 }
 
-.p-sd-pager {
+.p-sheet .p-sd-note {
+  margin: 0;
+}
+
+/* A store or cache: the way back, its name and what's in it. */
+.p-sd-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 16px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--g-border);
+}
+
+.p-sd-up {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--g-radius-sm);
+  background: transparent;
+  color: var(--g-text-sub);
+  font: 500 12px/1 var(--g-font-sans);
+}
+
+.p-sd-up:hover {
+  background: var(--g-hover);
+  color: var(--g-text);
+}
+
+.p-sd-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.p-sd-title-icon {
+  flex: none;
+  display: flex;
+  margin-top: 2px;
+  color: var(--g-accent-text);
+}
+
+.p-sd-name {
+  min-width: 0;
+  margin: 0;
+  font: 600 15px/1.3 var(--g-font-mono);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  /* Very long names: three lines, the rest in the tooltip. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.p-sd-meta {
+  margin: 0;
+  font: 400 12px/1.45 var(--g-font-sans);
+  color: var(--g-text-faint);
+  overflow-wrap: anywhere;
+}
+
+.p-sd-meta .is-mono {
+  font-family: var(--g-font-mono);
+  color: var(--g-text-sub);
+}
+
+/* A record or response sheet. */
+.p-sd-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.p-sd-key {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0 0;
+  font: 600 16px/1.35 var(--g-font-mono);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.p-sd-detail-head + .p-sheet-sub {
+  margin-top: -8px;
+  overflow-wrap: anywhere;
+}
+
+.p-sd-status {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.p-tag.is-good {
+  color: var(--g-good);
+  background: var(--g-good-bg);
+}
+
+.p-sd-size {
+  margin-left: auto;
   font: 400 12px/1 var(--g-font-sans);
   color: var(--g-text-faint);
 }
 
-.p-sd-url {
-  overflow-wrap: anywhere;
-  font-family: var(--g-font-mono);
-  font-size: 14px;
+.p-sd-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.p-sd-block-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font: 600 11px/1.2 var(--g-font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-text-sub);
 }
 
 .p-sd-props {
   display: grid;
-  margin: 4px 0 12px;
+  margin: 0;
+  border: 1px solid var(--g-border);
+  border-radius: var(--g-radius-md);
+  overflow: hidden;
 }
 
 .p-sd-prop {
   display: grid;
-  grid-template-columns: 38% 1fr;
+  grid-template-columns: minmax(84px, 34%) 1fr;
   gap: 10px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--g-border);
-  font: 400 12px/1.4 var(--g-font-mono);
+  padding: 7px 10px;
+  font: 400 12px/1.45 var(--g-font-mono);
+}
+
+.p-sd-prop + .p-sd-prop {
+  border-top: 1px solid var(--g-border);
 }
 
 .p-sd-prop dt {
-  color: var(--g-text-faint);
+  color: var(--g-syn-key);
   overflow-wrap: anywhere;
 }
 
 .p-sd-prop dd {
   margin: 0;
+  min-width: 0;
   color: var(--g-text);
   overflow-wrap: anywhere;
 }

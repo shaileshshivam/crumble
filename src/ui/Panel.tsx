@@ -1,6 +1,7 @@
 import { GlobeIcon, KindIcons, SearchIcon } from '../components/value/icons';
 import { useEffect, useRef } from 'react';
-import { PlusIcon } from '../components/value/icons';
+import { PlusIcon, RefreshIcon } from '../components/value/icons';
+import { isStorageScope } from '../state/app-state';
 import { selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
 import { useAppState, useAppStore, useController } from './app-context';
 import { CookieDetail, StorageDetail } from './components/Detail';
@@ -12,7 +13,7 @@ import { CommandPalette } from './components/Menu';
 import { ProfilesDialog } from './components/Profiles';
 import { TimelineSheet } from './components/Timeline';
 import { SettingsSheet } from './components/Settings';
-import { SiteDataSheet } from './components/SiteData';
+import { SiteDataBody, SiteDataDetail } from './components/SiteData';
 import { RecordingBar, RecordingSheet } from './components/Recording';
 import { SendCheckSheet } from './components/SendCheck';
 import { SizeSheet } from './components/Sizes';
@@ -183,8 +184,6 @@ function Overlays() {
       return <TimelineSheet />;
     case 'settings':
       return <SettingsSheet />;
-    case 'site-data':
-      return <SiteDataSheet />;
     case 'recording':
       return <RecordingSheet />;
     case 'send-check':
@@ -250,6 +249,12 @@ export function Panel() {
       if (event.key === 'Escape') {
         if (state.overlay) controller.close();
         else if (state.selectedId) controller.select(null);
+        else if (
+          state.scope === 'siteData' &&
+          state.siteData.path.length &&
+          !isTyping(event.target)
+        )
+          controller.siteData.back();
         return;
       }
       if (mod || event.altKey || isTyping(event.target) || state.overlay) return;
@@ -263,10 +268,13 @@ export function Panel() {
           controller.open({ kind: 'storage-editor', key: null });
       } else if (event.key === 'r' || event.key === 'R') {
         if (state.scope === 'cookies') void controller.refreshCookies();
-        else void controller.loadStorage(state.scope);
-      } else if (event.key === '1' || event.key === '2' || event.key === '3') {
+        else if (isStorageScope(state.scope)) void controller.loadStorage(state.scope);
+        else void controller.siteData.load();
+      } else if (event.key >= '1' && event.key <= '4') {
         controller.setScope(
-          (['cookies', 'localStorage', 'sessionStorage'] as const)[Number(event.key) - 1]!
+          (['cookies', 'localStorage', 'sessionStorage', 'siteData'] as const)[
+            Number(event.key) - 1
+          ]!
         );
       }
     };
@@ -275,6 +283,7 @@ export function Panel() {
   }, [controller, store]);
 
   const canAdd = scope === 'cookies' || storageReady;
+  const isData = scope === 'siteData';
 
   return (
     <div className="p-root" data-ready={ready} data-density={density}>
@@ -287,29 +296,52 @@ export function Panel() {
       <main className="p-scroll">
         <AccessBanner />
         <FlagStrip />
-        {scope === 'cookies' ? <CookieBody /> : <StorageBody />}
+        {scope === 'cookies' ? <CookieBody /> : isData ? <SiteDataBody /> : <StorageBody />}
       </main>
       <footer className="p-bottom">
         <span className="p-keys" aria-hidden="true">
-          <kbd>↑↓</kbd>move <kbd>↵</kbd>open <kbd>C</kbd>copy <kbd>/</kbd>search
+          <kbd>↑↓</kbd>move <kbd>↵</kbd>open{' '}
+          {isData ? (
+            <>
+              <kbd>esc</kbd>back
+            </>
+          ) : (
+            <>
+              <kbd>C</kbd>copy
+            </>
+          )}{' '}
+          <kbd>/</kbd>search
         </span>
-        <button
-          type="button"
-          className="p-btn is-primary"
-          disabled={!canAdd}
-          onClick={() =>
-            controller.open(
-              scope === 'cookies'
-                ? { kind: 'cookie-editor', cookie: null }
-                : { kind: 'storage-editor', key: null }
-            )
-          }
-        >
-          <PlusIcon size={14} />
-          {scope === 'cookies' ? 'Add cookie' : 'Add key'}
-        </button>
+        {isData ? (
+          <button
+            type="button"
+            className="p-btn"
+            title="Read again (R)"
+            onClick={() => void controller.siteData.load()}
+          >
+            <RefreshIcon size={14} />
+            Read again
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="p-btn is-primary"
+            disabled={!canAdd}
+            onClick={() =>
+              controller.open(
+                scope === 'cookies'
+                  ? { kind: 'cookie-editor', cookie: null }
+                  : { kind: 'storage-editor', key: null }
+              )
+            }
+          >
+            <PlusIcon size={14} />
+            {scope === 'cookies' ? 'Add cookie' : 'Add key'}
+          </button>
+        )}
       </footer>
       {selected ? scope === 'cookies' ? <CookieDetail /> : <StorageDetail /> : null}
+      {isData ? <SiteDataDetail /> : null}
       <Overlays />
       <Toast />
     </div>

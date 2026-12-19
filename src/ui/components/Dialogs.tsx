@@ -1,3 +1,4 @@
+import { isStorageScope } from '../../state/app-state';
 import { detectImportFormat, type ImportFormat } from '../../lib/cookie-formats';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CloseIcon } from '../../components/value/icons';
@@ -223,7 +224,7 @@ export function ImportDialog() {
     : detected.format === 'crumble'
       ? detectImportKind(parsed)
       : 'cookies';
-  const storageBlocked = kind === 'storage' && scope === 'cookies';
+  const storageBlocked = kind === 'storage' && !isStorageScope(scope);
   const toolCookies = detected?.cookies;
   const storageItems = detected?.origins?.reduce((n, origin) => n + origin.entries.length, 0) ?? 0;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

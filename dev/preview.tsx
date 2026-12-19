@@ -184,17 +184,29 @@ const scripting = createFakeScripting({
 });
 
 /** Sample IndexedDB and Cache Storage for the preview. */
-const previewRecords = Array.from({ length: 64 }, (_, i) => ({
-  key: `msg_${String(i + 1).padStart(3, '0')}`,
-  value: JSON.stringify({
-    id: `msg_${String(i + 1).padStart(3, '0')}`,
-    thread: 'crumble#12',
-    body: i % 3 === 0 ? 'Looks good to me, merging after CI.' : 'Can we split this into two PRs?',
-    sentAt: new Date(Date.UTC(2026, 11, 1 + (i % 28), 9, i)).toISOString(),
-    attachment: i % 5 === 0 ? '[Blob image/png, 18234 bytes]' : null
-  }),
-  truncated: false
-}));
+const previewRecords = Array.from({ length: 1234 }, (_, i) => {
+  const key =
+    i === 0
+      ? 'StoredCacheHitCounters::https://mail.example.com/mail/u/0/#inbox/thread-f%3A1790000000000000000'
+      : `msg_${String(i + 1).padStart(4, '0')}`;
+  return {
+    key,
+    value: JSON.stringify({
+      id: key,
+      url: 'https://mail.example.com/mail/u/0/#inbox?compose=new&view=cm&fs=1&tf=1',
+      thread: 'crumble#12',
+      body: i % 3 === 0 ? 'Looks good to me, merging after CI.' : 'Can we split this into two PRs?',
+      sentAt: new Date(Date.UTC(2026, 11, 1 + (i % 28), 9, i % 60)).toISOString(),
+      attachment: i % 5 === 0 ? '[Blob image/png, 18234 bytes]' : null,
+      ...(i === 0
+        ? {
+            longText: 'lorem ipsum dolor sit amet '.repeat(120),
+            items: Array.from({ length: 900 }, (_, n) => ({ n, label: `item ${n}` }))
+          }
+        : {})
+    })
+  };
+});
 const previewSiteData: SiteDataService = {
   databases: async () => ({
     origin: 'https://github.com',
@@ -208,7 +220,7 @@ const previewSiteData: SiteDataService = {
             keyPath: 'id',
             autoIncrement: false,
             indexes: ['by_thread', 'by_date'],
-            count: 64
+            count: previewRecords.length
           },
           { name: 'threads', keyPath: 'id', autoIncrement: false, indexes: [], count: 9 }
         ]
@@ -220,10 +232,28 @@ const previewSiteData: SiteDataService = {
       }
     ]
   }),
-  records: async (_tab, _db, _store, offset) => ({
-    total: previewRecords.length,
-    records: previewRecords.slice(offset, offset + 50)
-  }),
+  records: async (_tab, _db, _store, offset, query = '') => {
+    const q = query.toLowerCase();
+    const all = previewRecords
+      .map((record, position) => ({ ...record, position }))
+      .filter((r) => !q || r.key.toLowerCase().includes(q) || r.value.toLowerCase().includes(q));
+    const page = all.slice(offset, offset + 50);
+    return {
+      total: previewRecords.length,
+      records: page.map((r) => ({
+        position: r.position,
+        key: r.key,
+        preview: r.value.slice(0, 160),
+        length: r.value.length
+      })),
+      more: offset + 50 < all.length,
+      partial: false
+    };
+  },
+  record: async (_tab, _db, _store, record) => {
+    const value = previewRecords[record.position]!.value;
+    return { key: record.key, value, truncated: false, length: value.length };
+  },
   caches: async () => ({
     origin: 'https://github.com',
     caches: [
@@ -233,6 +263,7 @@ const previewSiteData: SiteDataService = {
   }),
   cacheEntries: async () => ({
     total: 2,
+    matched: 2,
     entries: [
       { url: 'https://github.com/api/notifications?all=false', method: 'GET' },
       { url: 'https://github.com/assets/logo.png', method: 'GET' }
@@ -246,7 +277,8 @@ const previewSiteData: SiteDataService = {
           type: 'basic',
           headers: [['content-type', 'image/png']],
           body: null,
-          bodyNote: 'Not shown (image/png).'
+          bodyNote: 'Not shown (image/png).',
+          bodyLength: null
         }
       : {
           status: 200,
@@ -255,10 +287,15 @@ const previewSiteData: SiteDataService = {
           headers: [
             ['content-type', 'application/json; charset=utf-8'],
             ['cache-control', 'max-age=60'],
-            ['date', 'Fri, 18 Dec 2026 09:00:00 GMT']
+            ['date', 'Fri, 18 Dec 2026 09:00:00 GMT'],
+            [
+              'content-security-policy',
+              "default-src 'none'; base-uri 'self'; connect-src 'self' https://api.github.com https://collector.github.com wss://alive.github.com; img-src 'self' data: https://avatars.githubusercontent.com"
+            ]
           ],
           body: JSON.stringify({ unread: 3, items: [{ id: 1, reason: 'review_requested' }] }),
-          bodyNote: ''
+          bodyNote: '',
+          bodyLength: 58
         }
 };
 

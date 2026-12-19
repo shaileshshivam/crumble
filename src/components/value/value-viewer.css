@@ -160,14 +160,15 @@
   font: 400 12px/1.65 var(--g-font-mono);
   color: var(--g-text);
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .vv-code-line {
   display: flex;
   gap: 12px;
 }
 .vv-ln {
-  width: 18px;
+  min-width: 18px;
+  width: var(--vv-ln, 18px);
   flex: none;
   text-align: right;
   color: var(--g-text-faint);
@@ -351,7 +352,44 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+/* A long string goes under its key at full width; actions stay top right. */
+.vt-line.is-block {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.vt-line.is-block > .vt-value {
+  order: 3;
+  flex-basis: 100%;
+  margin-top: -4px;
+  padding-left: 20px;
+}
+.vt-line.is-block > .vt-actions {
+  margin-left: auto;
+}
+
+.vt-fold,
+.vt-more {
+  border: 0;
+  background: transparent;
+  color: var(--g-accent-text);
+  font: 500 11.5px/1.4 var(--g-font-sans);
+  cursor: pointer;
+}
+.vt-fold {
+  margin-left: 6px;
+  padding: 0;
+}
+.vt-fold:hover,
+.vt-more:hover {
+  text-decoration: underline;
+}
+.vt-more {
+  display: block;
+  margin: 6px auto 2px;
+  padding: 4px 10px;
 }
 .vt-string {
   color: var(--g-syn-string);

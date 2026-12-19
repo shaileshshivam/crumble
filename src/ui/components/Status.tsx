@@ -206,8 +206,9 @@ export function AccessBanner() {
         <div className="p-access-text">
           <strong>Allow Crumble to read {tab.domain}?</strong>
           <span>
-            Needed to see its {scope === 'cookies' ? 'cookies' : 'storage'}. You can change this any
-            time in Chrome.
+            Needed to see its{' '}
+            {scope === 'cookies' ? 'cookies' : scope === 'siteData' ? 'data' : 'storage'}. You can
+            change this any time in Chrome.
           </span>
           <div className="p-access-actions">
             <button

@@ -62,6 +62,7 @@ export function FlagStrip() {
   const storageFlags = useAppState(selectStorageFlags);
   const siteMode = useAppState((s) => s.siteMode);
 
+  if (scope === 'siteData') return null;
   const items =
     scope === 'cookies'
       ? cookieFlags.map((cookie) => (

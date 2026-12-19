@@ -7,7 +7,7 @@ import { registrableDomain } from '../services/permissions';
 import { createSelector } from '../core/store';
 import type { Cookie } from '../services/cookies';
 import type { StorageEntry } from '../services/page-storage';
-import type { AppState, CookieFilter } from './app-state';
+import { isStorageScope, type AppState, type CookieFilter } from './app-state';
 
 /** Cookies in scope for the current site (or every site), before filters. */
 export const selectScopedCookies = createSelector(
@@ -198,7 +198,7 @@ export function selectSelectedCookie(state: AppState): Cookie | null {
 }
 
 export function selectSelectedStorageEntry(state: AppState): StorageEntry | null {
-  if (state.scope === 'cookies' || !state.selectedId) return null;
+  if (!isStorageScope(state.scope) || !state.selectedId) return null;
   return state.storage.entries.find((entry) => entry.key === state.selectedId) ?? null;
 }
 

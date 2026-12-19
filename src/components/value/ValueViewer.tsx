@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { highlightJsonLines } from '../../lib/json-highlight';
 import {
   decodeValue,
@@ -74,7 +74,7 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
           ) : (
             <span className="vv-tag is-plain">Plain value</span>
           )}
-          <span className="vv-size">{byteLength(raw)} bytes</span>
+          <span className="vv-size">{formatSize(byteLength(raw))}</span>
         </div>
         <CopyButton
           text={currentText}
@@ -223,11 +223,19 @@ function JwtStatus({ decoded, nowMs }: { decoded: DecodedValue; nowMs: number })
   );
 }
 
+/** Lines drawn at once in the JSON view. */
+const JSON_LINES = 1500;
+
 function JsonText({ text }: { text: string }) {
   const lines = useMemo(() => highlightJsonLines(text), [text]);
+  const [limit, setLimit] = useState(JSON_LINES);
   return (
-    <pre className="vv-pre vv-code">
-      {lines.map((tokens, index) => (
+    <pre
+      className="vv-pre vv-code"
+      // Line numbers as wide as the longest one.
+      style={{ '--vv-ln': `${String(lines.length).length}ch` } as CSSProperties}
+    >
+      {lines.slice(0, limit).map((tokens, index) => (
         <span className="vv-code-line" key={index}>
           <span className="vv-ln" aria-hidden="true">
             {index + 1}
@@ -242,6 +250,11 @@ function JsonText({ text }: { text: string }) {
           {'\n'}
         </span>
       ))}
+      {lines.length > limit ? (
+        <button type="button" className="vt-more" onClick={() => setLimit(lines.length)}>
+          Show all {lines.length.toLocaleString()} lines
+        </button>
+      ) : null}
     </pre>
   );
 }
@@ -316,6 +329,12 @@ function copyLabelForView(view: ViewId): string {
     default:
       return 'Copy value';
   }
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function byteLength(text: string): number {

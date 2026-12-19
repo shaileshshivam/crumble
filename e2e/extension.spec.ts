@@ -656,29 +656,43 @@ test.describe('with site access', () => {
         })
     );
     let panel = await openPanel();
-    const openSheet = async () => {
-      await panel.getByRole('button', { name: 'More actions' }).click();
-      await panel.getByRole('menuitem', { name: 'IndexedDB and Cache Storage…' }).click();
-      return panel.getByRole('region', { name: 'Site data' });
+    const openData = async () => {
+      await panel.getByRole('tab', { name: /Data/ }).click();
+      return panel.getByRole('region', { name: 'IndexedDB' });
     };
-    let sheet = await openSheet();
-    const shop = sheet.getByRole('region', { name: 'Database shop' });
-    await expect(shop).toContainText('v2');
-    await expect(shop).toContainText('60 records · key: id · 1 index');
-    await shop.getByRole('button', { name: /orders/ }).click();
-    await expect(sheet.getByText('1–50 of 60')).toBeVisible();
-    await sheet.getByRole('button', { name: 'Next' }).click();
-    await expect(sheet.getByText('51–60 of 60')).toBeVisible();
-    await sheet.getByRole('button', { name: 'Previous' }).click();
-    await sheet.getByRole('list', { name: 'Records' }).getByRole('button').first().click();
-    await expect(sheet).toContainText('2026-01-01T00:00:00.000Z');
-    await expect(sheet).toContainText('[Blob text/plain, 1 bytes]');
+    const idb = await openData();
+    await expect(idb).toContainText('shop');
+    await expect(idb).toContainText('v2');
+    await expect(idb).toContainText('key id · 1 index');
+    await idb.getByRole('button', { name: /orders, 60 records/ }).click();
+
+    // 50 records, then the rest on Load more.
+    const records = panel.getByRole('list', { name: 'Records' });
+    await expect(records.getByRole('button', { name: 'Record 50' })).toBeVisible();
+    await expect(records.getByRole('button', { name: 'Record 51' })).toHaveCount(0);
+    await panel.getByRole('button', { name: /Load more · 50 of 60 records/ }).click();
+    await expect(records.getByRole('button', { name: 'Record 60' })).toBeVisible();
+
+    // Search runs inside the store, over keys and values.
+    await panel.getByRole('searchbox', { name: 'Search' }).fill('"total":420');
+    await expect(records.getByRole('button')).toHaveCount(1);
+    await records.getByRole('button', { name: 'Record 42', exact: true }).click();
+    const record = panel.getByRole('region', { name: 'Record' });
+    await expect(record).toContainText('2026-02-11T00:00:00.000Z');
+    await record.locator('.p-back').click();
+
+    // The first record: dates and blobs described, not lost.
+    await panel.getByRole('searchbox', { name: 'Search' }).fill('');
+    await records.getByRole('button', { name: 'Record 1', exact: true }).click();
+    await expect(record).toContainText('2026-01-01T00:00:00.000Z');
+    await expect(record).toContainText('[Blob text/plain, 1 bytes]');
+    await record.locator('.p-back').click();
 
     // Plain http has no Cache Storage; that's said, not hidden.
-    await sheet.locator('.p-back').click();
-    await sheet.locator('.p-back').click();
-    await sheet.getByRole('tab', { name: 'Cache Storage' }).click();
-    await expect(sheet.getByText(/needs a secure page/)).toBeVisible();
+    await panel.getByRole('button', { name: 'All data' }).click();
+    await expect(panel.getByRole('region', { name: 'Cache Storage' })).toContainText(
+      /needs a secure page/
+    );
     // Reading didn't create or change any database.
     expect(
       await site.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))
@@ -701,15 +715,18 @@ test.describe('with site access', () => {
       );
     });
     panel = await openPanel();
-    sheet = await openSheet();
-    await sheet.getByRole('tab', { name: 'Cache Storage' }).click();
-    await sheet.getByRole('button', { name: /v1.*2 entries/ }).click();
-    await sheet.getByRole('button', { name: '/api/data' }).click();
-    await expect(sheet).toContainText('200');
-    await expect(sheet).toContainText('application/json');
-    await expect(sheet).toContainText('items');
-    await sheet.locator('.p-back').click();
-    await sheet.getByRole('button', { name: '/logo.png' }).click();
-    await expect(sheet.getByText('Not shown (image/png).')).toBeVisible();
+    await openData();
+    await panel
+      .getByRole('region', { name: 'Cache Storage' })
+      .getByRole('button', { name: /v1, 2 requests/ })
+      .click();
+    await panel.getByRole('button', { name: /GET .*\/api\/data$/ }).click();
+    const response = panel.getByRole('region', { name: 'Cached response' });
+    await expect(response).toContainText('200');
+    await expect(response).toContainText('application/json');
+    await expect(response).toContainText('items');
+    await response.locator('.p-back').click();
+    await panel.getByRole('button', { name: /GET .*\/logo\.png$/ }).click();
+    await expect(response.getByText('Not shown (image/png).')).toBeVisible();
   });
 });

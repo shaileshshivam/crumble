@@ -7,6 +7,10 @@
 
 export const RECORD_PAGE = 50;
 export const CACHE_PAGE = 100;
+/** A record search reads at most this many records. */
+export const SCAN_LIMIT = 10_000;
+/** Characters of a value shown in a list row. */
+export const PREVIEW_CHARS = 160;
 /** Longest value text returned for one record or body. */
 export const MAX_TEXT = 256 * 1024;
 
@@ -26,11 +30,33 @@ export interface DbInfo {
 }
 
 export interface DbRecord {
+  /** Place in the store, in key order: reads the whole record later. */
+  position: number;
   /** Key, as display text. */
+  key: string;
+  /** The start of the value, on one line, for lists. */
+  preview: string;
+  /** Length of the whole value text, in characters. */
+  length: number;
+}
+
+/** One record's whole value (up to MAX_TEXT). */
+export interface DbRecordValue {
   key: string;
   /** Value as JSON text, with non-JSON types described. */
   value: string;
   truncated: boolean;
+  length: number;
+}
+
+export interface RecordPage {
+  /** Records in the store. */
+  total: number;
+  records: DbRecord[];
+  /** More records (or matches) after this page. */
+  more: boolean;
+  /** A search stopped before the end of a very large store. */
+  partial: boolean;
 }
 
 export interface CacheInfo {
@@ -43,6 +69,14 @@ export interface CacheEntry {
   method: string;
 }
 
+export interface CacheEntryPage {
+  /** Requests in the cache. */
+  total: number;
+  /** Requests matching the search (total without one). */
+  matched: number;
+  entries: CacheEntry[];
+}
+
 export interface CacheResponse {
   status: number;
   statusText: string;
@@ -51,13 +85,26 @@ export interface CacheResponse {
   /** Text body, when it's text and small enough. */
   body: string | null;
   bodyNote: string;
+  /** Length of the whole body text, when it was read. */
+  bodyLength: number | null;
 }
 
 export type SiteDataOp =
   | { op: 'databases' }
-  | { op: 'records'; db: string; store: string; offset: number; limit: number }
+  | {
+      op: 'records';
+      db: string;
+      store: string;
+      offset: number;
+      limit: number;
+      /** Lower-case text to find in keys and values; empty for all. */
+      query: string;
+      scanLimit: number;
+      previewChars: number;
+    }
+  | { op: 'record'; db: string; store: string; position: number; key: string }
   | { op: 'caches' }
-  | { op: 'cache-entries'; cache: string; offset: number; limit: number }
+  | { op: 'cache-entries'; cache: string; offset: number; limit: number; query: string }
   | { op: 'cache-response'; cache: string; url: string; method: string };
 
 export type SiteDataResult =
@@ -75,7 +122,7 @@ export async function siteDataOperation(
   const origin = location.origin;
 
   /** JSON text for any structured-clone value; other types described. */
-  const toText = (value: unknown): { text: string; truncated: boolean } => {
+  const toText = (value: unknown): { text: string; truncated: boolean; length: number } => {
     const seen = new WeakSet<object>();
     const describe = (input: unknown, depth: number): unknown => {
       if (input === undefined) return '[undefined]';
@@ -108,8 +155,8 @@ export async function siteDataOperation(
     const described = describe(value, 0);
     const text = typeof described === 'string' ? described : JSON.stringify(described);
     return text.length > maxText
-      ? { text: text.slice(0, maxText), truncated: true }
-      : { text, truncated: false };
+      ? { text: text.slice(0, maxText), truncated: true, length: text.length }
+      : { text, truncated: false, length: text.length };
   };
 
   const request = <T>(req: IDBRequest<T>) =>
@@ -181,34 +228,102 @@ export async function siteDataOperation(
         return { ok: true, origin, data: out };
       }
       case 'records': {
+        const { query, offset, limit, scanLimit, previewChars } = operation;
         const db = await openExisting(operation.db);
         try {
           const store = db.transaction(operation.store, 'readonly').objectStore(operation.store);
           const total = await request(store.count());
           const records: DbRecord[] = [];
+          let more = false;
+          let partial = false;
           await new Promise<void>((resolve, reject) => {
             const req = store.openCursor();
-            let skipped = operation.offset === 0;
+            // Without a search, jump straight to the page.
+            let position = query ? 0 : offset;
+            let started = query !== '' || offset === 0;
+            let matched = 0;
+            let scanned = 0;
             req.onerror = () => reject(req.error ?? new Error('Records could not be read.'));
             req.onsuccess = () => {
               const cursor = req.result;
               if (!cursor) return resolve();
-              if (!skipped) {
-                skipped = true;
-                cursor.advance(operation.offset);
+              if (!started) {
+                started = true;
+                cursor.advance(offset);
                 return;
               }
+              if (records.length >= limit) {
+                more = true;
+                return resolve();
+              }
+              if (query && scanned >= scanLimit) {
+                more = true;
+                partial = true;
+                return resolve();
+              }
+              scanned += 1;
+              const key = toText(cursor.key).text;
               const value = toText(cursor.value);
-              records.push({
-                key: toText(cursor.key).text,
-                value: value.text,
-                truncated: value.truncated
-              });
-              if (records.length >= operation.limit) return resolve();
+              const hit =
+                !query ||
+                key.toLowerCase().includes(query) ||
+                value.text.toLowerCase().includes(query);
+              if (hit && (!query || matched++ >= offset)) {
+                records.push({
+                  position,
+                  key,
+                  preview: value.text.slice(0, previewChars).replace(/\s+/g, ' '),
+                  length: value.length
+                });
+              }
+              position += 1;
               cursor.continue();
             };
           });
-          return { ok: true, origin, data: { total, records } };
+          return { ok: true, origin, data: { total, records, more, partial } };
+        } finally {
+          db.close();
+        }
+      }
+      case 'record': {
+        const db = await openExisting(operation.db);
+        try {
+          const store = db.transaction(operation.store, 'readonly').objectStore(operation.store);
+          const found = await new Promise<{ key: string; value: unknown } | null>(
+            (resolve, reject) => {
+              const req = store.openCursor();
+              let moved = operation.position === 0;
+              req.onerror = () => reject(req.error ?? new Error('The record could not be read.'));
+              req.onsuccess = () => {
+                const cursor = req.result;
+                if (!cursor) return resolve(null);
+                if (!moved) {
+                  moved = true;
+                  cursor.advance(operation.position);
+                  return;
+                }
+                resolve({ key: toText(cursor.key).text, value: cursor.value });
+              };
+            }
+          );
+          // The store changed since the list was read: don't show the wrong record.
+          if (!found || found.key !== operation.key)
+            return {
+              ok: false,
+              origin,
+              error: 'This record moved or was removed. Go back and read the store again.'
+            };
+          const value = toText(found.value);
+          return {
+            ok: true,
+            origin,
+            data: {
+              key: found.key,
+              value: value.text,
+              truncated: value.truncated,
+              length: value.length
+            } satisfies DbRecordValue
+          };
         } finally {
           db.close();
         }
@@ -233,10 +348,16 @@ export async function siteDataOperation(
           return { ok: false, origin, error: `The cache “${operation.cache}” no longer exists.` };
         const cache = await caches.open(operation.cache);
         const keys = await cache.keys();
-        const entries: CacheEntry[] = keys
+        const query = operation.query;
+        const matching = query ? keys.filter((req) => req.url.toLowerCase().includes(query)) : keys;
+        const entries: CacheEntry[] = matching
           .slice(operation.offset, operation.offset + operation.limit)
           .map((req) => ({ url: req.url, method: req.method }));
-        return { ok: true, origin, data: { total: keys.length, entries } };
+        return {
+          ok: true,
+          origin,
+          data: { total: keys.length, matched: matching.length, entries } satisfies CacheEntryPage
+        };
       }
       case 'cache-response': {
         if (!(await caches.has(operation.cache)))
@@ -253,14 +374,18 @@ export async function siteDataOperation(
         const textual = /^text\/|json|javascript|xml|svg|x-www-form-urlencoded/i.test(type);
         let body: string | null = null;
         let bodyNote = '';
+        let bodyLength: number | null = null;
         if (response.type === 'opaque') bodyNote = 'Opaque response: the browser hides its body.';
         else if (!textual)
           bodyNote = type ? `Not shown (${type}).` : 'Not shown (no content type).';
         else {
           const text = await response.clone().text();
+          bodyLength = text.length;
           body = text.length > maxText ? text.slice(0, maxText) : text;
           bodyNote =
-            text.length > maxText ? `First ${maxText / 1024} KB of ${text.length} characters.` : '';
+            text.length > maxText
+              ? `Showing the first ${maxText / 1024} KB of ${text.length.toLocaleString()} characters.`
+              : '';
         }
         return {
           ok: true,
@@ -271,7 +396,8 @@ export async function siteDataOperation(
             type: response.type,
             headers: [...response.headers],
             body,
-            bodyNote
+            bodyNote,
+            bodyLength
           } satisfies CacheResponse
         };
       }
@@ -295,14 +421,17 @@ export interface SiteDataService {
     tabId: number,
     db: string,
     store: string,
-    offset: number
-  ): Promise<{ total: number; records: DbRecord[] }>;
+    offset: number,
+    query?: string
+  ): Promise<RecordPage>;
+  record(tabId: number, db: string, store: string, record: DbRecord): Promise<DbRecordValue>;
   caches(tabId: number): Promise<{ origin: string; caches: CacheInfo[] }>;
   cacheEntries(
     tabId: number,
     cache: string,
-    offset: number
-  ): Promise<{ total: number; entries: CacheEntry[] }>;
+    offset: number,
+    query?: string
+  ): Promise<CacheEntryPage>;
   cacheResponse(tabId: number, cache: string, entry: CacheEntry): Promise<CacheResponse>;
 }
 
@@ -335,17 +464,42 @@ export function createSiteDataService(
       const result = await run(tabId, { op: 'databases' });
       return { origin: result.origin, databases: result.data as DbInfo[] };
     },
-    async records(tabId, db, store, offset) {
-      const result = await run(tabId, { op: 'records', db, store, offset, limit: RECORD_PAGE });
-      return result.data as { total: number; records: DbRecord[] };
+    async records(tabId, db, store, offset, query = '') {
+      const result = await run(tabId, {
+        op: 'records',
+        db,
+        store,
+        offset,
+        limit: RECORD_PAGE,
+        query: query.trim().toLowerCase(),
+        scanLimit: SCAN_LIMIT,
+        previewChars: PREVIEW_CHARS
+      });
+      return result.data as RecordPage;
+    },
+    async record(tabId, db, store, record) {
+      const result = await run(tabId, {
+        op: 'record',
+        db,
+        store,
+        position: record.position,
+        key: record.key
+      });
+      return result.data as DbRecordValue;
     },
     async caches(tabId) {
       const result = await run(tabId, { op: 'caches' });
       return { origin: result.origin, caches: result.data as CacheInfo[] };
     },
-    async cacheEntries(tabId, cache, offset) {
-      const result = await run(tabId, { op: 'cache-entries', cache, offset, limit: CACHE_PAGE });
-      return result.data as { total: number; entries: CacheEntry[] };
+    async cacheEntries(tabId, cache, offset, query = '') {
+      const result = await run(tabId, {
+        op: 'cache-entries',
+        cache,
+        offset,
+        limit: CACHE_PAGE,
+        query: query.trim().toLowerCase()
+      });
+      return result.data as CacheEntryPage;
     },
     async cacheResponse(tabId, cache, entry) {
       const result = await run(tabId, {

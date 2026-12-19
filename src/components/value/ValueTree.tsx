@@ -11,6 +11,7 @@ import {
   type TreeNode
 } from '../../lib/value-tree';
 import type { JsonValue } from '../../lib/value-decoder';
+import { Breakable } from './Breakable';
 import { CopyButton } from './CopyButton';
 import { ChevronIcon, MoreIcon } from './icons';
 
@@ -30,6 +31,13 @@ interface VisibleRow {
   node: TreeNode;
   embeddedOpen: boolean;
 }
+
+/** Rows drawn at once; a button draws the next batch (big values stay fast). */
+export const TREE_BATCH = 400;
+/** Characters of a string shown before "Show all". */
+export const STRING_FOLD = 600;
+/** Strings longer than this start on their own line, under the key. */
+const INLINE_STRING = 40;
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
@@ -52,6 +60,7 @@ export function ValueTree({
   const [embeddedOpen, setEmbeddedOpen] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [limit, setLimit] = useState(TREE_BATCH);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
   // Relative times ("in 3 days") use one clock per mount so they stay stable.
   const [fallbackNow] = useState(() => Date.now());
@@ -64,6 +73,7 @@ export function ValueTree({
   if (expandSignal !== seenSignal) {
     setSeenSignal(expandSignal);
     setExpanded(expandSignal > 0 ? defaultExpanded(root, Number.POSITIVE_INFINITY) : new Set());
+    setLimit(TREE_BATCH);
   }
 
   // Top level shows the root's children directly: braces for the whole value
@@ -185,7 +195,7 @@ export function ValueTree({
 
   return (
     <div className="vt" role="tree" aria-label={label}>
-      {visible.map(({ node, embeddedOpen: isEmbeddedOpen }) => (
+      {visible.slice(0, limit).map(({ node, embeddedOpen: isEmbeddedOpen }) => (
         <TreeRow
           key={node.id}
           node={node}
@@ -208,6 +218,12 @@ export function ValueTree({
           label={label}
         />
       ))}
+      {visible.length > limit ? (
+        <button type="button" className="vt-more" onClick={() => setLimit((n) => n + TREE_BATCH)}>
+          Show {Math.min(TREE_BATCH, visible.length - limit).toLocaleString()} more of{' '}
+          {visible.length.toLocaleString()} rows
+        </button>
+      ) : null}
       {truncated ? (
         <div className="vt-note">
           Large value: showing the first 5,000 entries. Copy the raw value to see everything.
@@ -255,6 +271,12 @@ function TreeRow({
   const isContainer = node.children.length > 0;
   const level = node.depth;
   const indent = Math.max(0, level - 1) * 16;
+  // A long string reads better under its key, at full width, than squeezed
+  // into the space the key leaves.
+  const block =
+    !isContainer &&
+    node.type === 'string' &&
+    String(node.value).length + String(node.key ?? '').length > INLINE_STRING;
 
   return (
     <div
@@ -269,7 +291,7 @@ function TreeRow({
       onKeyDown={onKeyDown}
     >
       <div
-        className="vt-line"
+        className={`vt-line${block ? ' is-block' : ''}`}
         style={{ paddingLeft: indent }}
         onClick={isContainer ? onToggle : undefined}
       >
@@ -354,7 +376,7 @@ function TreeRow({
 function PrimitiveValue({ node }: { node: TreeNode }) {
   switch (node.type) {
     case 'string':
-      return <span className="vt-string">"{node.value as string}"</span>;
+      return <StringValue text={node.value as string} />;
     case 'number':
       return <span className="vt-number">{String(node.value)}</span>;
     case 'boolean':
@@ -365,6 +387,31 @@ function PrimitiveValue({ node }: { node: TreeNode }) {
       // Empty object or array.
       return <span className="vt-preview">{node.type === 'array' ? '[]' : '{}'}</span>;
   }
+}
+
+/** A string, folded past STRING_FOLD characters, wrapping at natural points. */
+function StringValue({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const folded = !all && text.length > STRING_FOLD;
+  return (
+    <span className="vt-string">
+      "<Breakable text={folded ? text.slice(0, STRING_FOLD) : text} />
+      {folded ? '…' : '"'}
+      {text.length > STRING_FOLD ? (
+        <button
+          type="button"
+          className="vt-fold"
+          tabIndex={-1}
+          onClick={(event) => {
+            event.stopPropagation();
+            setAll(!all);
+          }}
+        >
+          {all ? 'Show less' : `Show all ${text.length.toLocaleString()} characters`}
+        </button>
+      ) : null}
+    </span>
+  );
 }
 
 function RowMenu({

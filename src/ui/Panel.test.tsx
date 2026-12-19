@@ -737,12 +737,11 @@ describe('panel', () => {
     );
   });
 
-  it('browses IndexedDB records and cached responses, read-only', async () => {
-    const records = Array.from({ length: 60 }, (_, i) => ({
-      key: String(i + 1),
-      value: JSON.stringify({ id: i + 1, total: (i + 1) * 10 }),
-      truncated: false
-    }));
+  it('browses IndexedDB records and cached responses in the Data tab, read-only', async () => {
+    const values = Array.from({ length: 60 }, (_, i) =>
+      JSON.stringify({ id: i + 1, total: i * 10 })
+    );
+    const seen: Array<{ offset: number; query: string | undefined }> = [];
     const siteData: SiteDataService = {
       databases: async () => ({
         origin: 'https://app.example.com',
@@ -763,9 +762,28 @@ describe('panel', () => {
           { name: 'broken', version: 1, stores: [], error: 'Busy upgrading.' }
         ]
       }),
-      records: async (_tab, _db, _store, offset) => ({
-        total: 60,
-        records: records.slice(offset, offset + 50)
+      records: async (_tab, _db, _store, offset, query) => {
+        seen.push({ offset, query });
+        const all = values
+          .map((value, position) => ({ position, key: String(position + 1), value }))
+          .filter((r) => !query || r.key === query);
+        return {
+          total: 60,
+          records: all.slice(offset, offset + 50).map((r) => ({
+            position: r.position,
+            key: r.key,
+            preview: r.value,
+            length: r.value.length
+          })),
+          more: offset + 50 < all.length,
+          partial: false
+        };
+      },
+      record: async (_tab, _db, _store, record) => ({
+        key: record.key,
+        value: values[record.position]!,
+        truncated: false,
+        length: values[record.position]!.length
       }),
       caches: async () => ({
         origin: 'https://app.example.com',
@@ -773,6 +791,7 @@ describe('panel', () => {
       }),
       cacheEntries: async () => ({
         total: 1,
+        matched: 1,
         entries: [{ url: 'https://app.example.com/api', method: 'GET' }]
       }),
       cacheResponse: async () => ({
@@ -781,33 +800,57 @@ describe('panel', () => {
         type: 'basic',
         headers: [['content-type', 'application/json']],
         body: '{"ok":true}',
-        bodyNote: ''
+        bodyNote: '',
+        bodyLength: 11
       })
     };
     await renderPanel({ siteData });
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'IndexedDB and Cache Storage…' }));
-    const sheet = screen.getByRole('region', { name: 'Site data' });
-    const shop = await within(sheet).findByRole('region', { name: 'Database shop' });
-    expect(within(sheet).getByText('Busy upgrading.')).toBeTruthy();
-    fireEvent.click(within(shop).getByRole('button', { name: /orders/ }));
-    expect(await within(sheet).findByText('1–50 of 60')).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Next' }));
-    expect(await within(sheet).findByText('51–60 of 60')).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole('button', { name: /^51/ }));
-    expect(within(sheet).getByText(/shop › orders/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /Data/ }));
 
-    // Back twice, then caches.
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
-    fireEvent.click(within(sheet).getByRole('tab', { name: 'Cache Storage' }));
-    fireEvent.click(await within(sheet).findByRole('button', { name: /v1/ }));
-    fireEvent.click(await within(sheet).findByRole('button', { name: '/api' }));
-    expect(await within(sheet).findByText('200 OK')).toBeTruthy();
-    expect(within(sheet).getByText('application/json')).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('region', { name: 'Site data' })).toBeNull();
+    // The overview: databases with their stores, then caches; a count on the tab.
+    const idb = await screen.findByRole('region', { name: 'IndexedDB' });
+    expect(within(idb).getByText('Busy upgrading.')).toBeTruthy();
+    expect(within(screen.getByRole('tab', { name: /Data/ })).getByText('3')).toBeTruthy();
+
+    // A store: the first 50 records, then the rest on Load more.
+    fireEvent.click(within(idb).getByRole('button', { name: /orders/ }));
+    expect(await screen.findByRole('button', { name: 'Record 50' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Record 51' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Load more · 50 of 60 records/ }));
+    expect(await screen.findByRole('button', { name: 'Record 60' })).toBeTruthy();
+    expect(seen.at(-1)).toEqual({ offset: 50, query: '' });
+
+    // Search runs in the page, inside the store.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {
+      target: { value: '7' }
+    });
+    await waitFor(() => expect(seen.at(-1)).toEqual({ offset: 0, query: '7' }));
+    expect(await screen.findByText(/contains “7”/)).toBeTruthy();
+
+    // A record opens in a sheet with its whole value, read on demand.
+    fireEvent.click(await screen.findByRole('button', { name: 'Record 7' }));
+    const record = screen.getByRole('region', { name: 'Record' });
+    expect(within(record).getByText(/shop/)).toBeTruthy();
+    expect(await within(record).findByText('total')).toBeTruthy();
+
+    // Escape closes the record; leaving the store clears its search.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Record' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All data' }));
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search' }).value).toBe('');
+
+    // Caches: a request opens to its status, headers and body.
+    const caches = await screen.findByRole('region', { name: 'Cache Storage' });
+    fireEvent.click(within(caches).getByRole('button', { name: /v1/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'GET https://app.example.com/api' }));
+    const response = screen.getByRole('region', { name: 'Cached response' });
+    expect(await within(response).findByText(/200/)).toBeTruthy();
+    expect(within(response).getByText('application/json')).toBeTruthy();
+    fireEvent.click(within(response).getByRole('button', { name: 'v1' }));
+    expect(screen.queryByRole('region', { name: 'Cached response' })).toBeNull();
+
+    // Nothing to add on a read-only tab: the footer reads again instead.
+    expect(screen.queryByRole('button', { name: /Add/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Read again' })).toBeTruthy();
   });
 });

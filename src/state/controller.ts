@@ -46,7 +46,16 @@ import {
   type PermissionService
 } from '../services/permissions';
 import type { TabService } from '../services/tabs';
-import type { AppState, CookieFilter, Notice, Overlay, Scope, SiteMode } from './app-state';
+import {
+  isStorageScope,
+  type AppState,
+  type CookieFilter,
+  type Notice,
+  type Overlay,
+  type Scope,
+  type SiteDataStep,
+  type SiteMode
+} from './app-state';
 import { selectScopedCookies, siteOfCookie, storagePinKey } from './selectors';
 import {
   toCookiesTxt,
@@ -57,7 +66,7 @@ import {
 import { planReset, type ResetPlan, type ResetPreset } from './reset';
 import { parseFlag } from './flags';
 import type { StorageWatchService } from '../services/storage-watch';
-import type { CacheEntry, SiteDataService } from '../services/site-data';
+import type { CacheEntry, DbRecord, SiteDataService } from '../services/site-data';
 import { appendTimeline, timelineEntries } from './timeline';
 import {
   STORAGE_AREAS,
@@ -117,6 +126,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
   let noticeSeq = 0;
   let cookieLoadSeq = 0;
   let storageLoadSeq = 0;
+  let siteDataLoadSeq = 0;
 
   // ── notices ────────────────────────────────────────────────
 
@@ -226,11 +236,22 @@ export function createAppController(store: Store<AppState>, services: Services) 
     const previous = get().tab;
     const storeChanged = previous.cookieStoreId !== tab.cookieStoreId;
     const siteChanged = previous.origin !== tab.origin || previous.id !== tab.id;
-    set({ tab, ...(siteChanged ? { selectedId: null } : {}) });
+    set({
+      tab,
+      ...(siteChanged
+        ? {
+            selectedId: null,
+            // Another page: its data has to be read again from the top.
+            siteData: { ...get().siteData, status: 'idle' as const, path: [] }
+          }
+        : {})
+    });
     if (siteChanged || get().access === null) await refreshAccess();
     if (storeChanged || get().cookiesStatus === 'idle') await refreshCookies();
-    if (siteChanged && get().scope !== 'cookies') await loadStorage(get().scope as StorageArea);
+    const scope = get().scope;
+    if (siteChanged && isStorageScope(scope)) await loadStorage(scope);
     else if (siteChanged) services.storageWatch?.stop();
+    if (siteChanged && scope === 'siteData') await loadSiteData();
   }
 
   async function refreshCookies() {
@@ -414,7 +435,8 @@ export function createAppController(store: Store<AppState>, services: Services) 
     await refreshAccess();
     await refreshCookies();
     const area = get().storage.area;
-    if (get().scope !== 'cookies' && area) await loadStorage(area);
+    if (isStorageScope(get().scope) && area) await loadStorage(area);
+    if (get().scope === 'siteData') await loadSiteData();
   }
 
   /** Asks Chrome for access to this site or all sites (needs a click). */
@@ -437,8 +459,9 @@ export function createAppController(store: Store<AppState>, services: Services) 
   function setScope(scope: Scope) {
     if (get().scope === scope) return;
     set({ scope, selectedId: null, search: '' });
-    if (scope !== 'cookies') void loadStorage(scope);
+    if (isStorageScope(scope)) void loadStorage(scope);
     else services.storageWatch?.stop();
+    if (scope === 'siteData' && get().siteData.status !== 'ready') void loadSiteData();
   }
 
   const setSiteMode = (siteMode: SiteMode) => set({ siteMode, selectedId: null });
@@ -1297,13 +1320,100 @@ export function createAppController(store: Store<AppState>, services: Services) 
     return tab.id;
   }
 
+  const reason = (error: unknown) =>
+    error instanceof Error ? error.message : 'Could not be read.';
+
+  /** Reads the overview (databases and caches); open views read again too. */
+  async function loadSiteData() {
+    const seq = ++siteDataLoadSeq;
+    const { tab, siteData: current } = get();
+    const keepPath = current.origin === tab.origin ? current.path : [];
+    if (!services.siteData || !tab.isWebPage || tab.id === null) {
+      set({
+        siteData: {
+          ...current,
+          status: 'error',
+          origin: tab.origin,
+          databases: [],
+          caches: [],
+          dbError: 'Open a website to see its data.',
+          cacheError: null,
+          path: []
+        }
+      });
+      return;
+    }
+    set({
+      siteData: {
+        ...current,
+        status: current.status === 'ready' && current.origin === tab.origin ? 'ready' : 'loading',
+        path: keepPath
+      }
+    });
+    const tabId = tab.id;
+    const [databases, caches] = await Promise.allSettled([
+      services.siteData.databases(tabId),
+      services.siteData.caches(tabId)
+    ]);
+    if (seq !== siteDataLoadSeq) return;
+    const both = databases.status === 'rejected' && caches.status === 'rejected';
+    set({
+      siteData: {
+        status: both ? 'error' : 'ready',
+        origin:
+          databases.status === 'fulfilled'
+            ? databases.value.origin
+            : caches.status === 'fulfilled'
+              ? caches.value.origin
+              : tab.origin,
+        databases: databases.status === 'fulfilled' ? databases.value.databases : [],
+        caches: caches.status === 'fulfilled' ? caches.value.caches : [],
+        dbError: databases.status === 'rejected' ? reason(databases.reason) : null,
+        cacheError: caches.status === 'rejected' ? reason(caches.reason) : null,
+        path: get().siteData.path,
+        revision: get().siteData.revision + 1
+      }
+    });
+  }
+
+  /** Goes one step deeper into site data. */
+  function openSiteData(step: SiteDataStep) {
+    const { siteData } = get();
+    // A record or response opens on top of its list, replacing another one.
+    const base =
+      (step.kind === 'record' || step.kind === 'entry') &&
+      (siteData.path.at(-1)?.kind === 'record' || siteData.path.at(-1)?.kind === 'entry')
+        ? siteData.path.slice(0, -1)
+        : siteData.path;
+    // A search names what to open; inside, it would mean something else.
+    const listChanges = step.kind === 'store' || step.kind === 'cache';
+    set({
+      siteData: { ...siteData, path: [...base, step] },
+      ...(listChanges ? { search: '' } : {})
+    });
+  }
+
+  /** Goes back to a depth: 0 is the overview; by default one step up. */
+  function siteDataBack(depth?: number) {
+    const { siteData } = get();
+    const to = depth ?? Math.max(0, siteData.path.length - 1);
+    const path = siteData.path.slice(0, to);
+    const listChanges =
+      path.filter((step) => step.kind === 'store' || step.kind === 'cache').length !==
+      siteData.path.filter((step) => step.kind === 'store' || step.kind === 'cache').length;
+    set({ siteData: { ...siteData, path }, ...(listChanges ? { search: '' } : {}) });
+  }
+
   const siteData = {
-    databases: () => services.siteData!.databases(siteDataTab()),
-    records: (db: string, store: string, offset: number) =>
-      services.siteData!.records(siteDataTab(), db, store, offset),
-    caches: () => services.siteData!.caches(siteDataTab()),
-    cacheEntries: (cache: string, offset: number) =>
-      services.siteData!.cacheEntries(siteDataTab(), cache, offset),
+    load: loadSiteData,
+    open: openSiteData,
+    back: siteDataBack,
+    records: (db: string, store: string, offset: number, query = '') =>
+      services.siteData!.records(siteDataTab(), db, store, offset, query),
+    record: (db: string, store: string, record: DbRecord) =>
+      services.siteData!.record(siteDataTab(), db, store, record),
+    cacheEntries: (cache: string, offset: number, query = '') =>
+      services.siteData!.cacheEntries(siteDataTab(), cache, offset, query),
     cacheResponse: (cache: string, entry: CacheEntry) =>
       services.siteData!.cacheResponse(siteDataTab(), cache, entry)
   };

@@ -85,7 +85,9 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
           placeholder={
             scope === 'cookies'
               ? 'Search, or filter: site: type:jwt is:secure'
-              : 'Search, or filter: name: type:json'
+              : scope === 'siteData'
+                ? 'Search names, keys, values and URLs'
+                : 'Search, or filter: name: type:json'
           }
           aria-describedby="p-query-help"
           value={search}
@@ -110,7 +112,7 @@ export function SearchField({ inputRef }: { inputRef: RefObject<HTMLInputElement
           ⌘K
         </button>
       </label>
-      <QueryBar inputRef={inputRef} />
+      {scope === 'siteData' ? null : <QueryBar inputRef={inputRef} />}
     </div>
   );
 }
@@ -189,7 +191,8 @@ function QueryBar({ inputRef }: { inputRef: RefObject<HTMLInputElement | null> }
 const SCOPES: Array<[Scope, string]> = [
   ['cookies', 'Cookies'],
   ['localStorage', 'Local'],
-  ['sessionStorage', 'Session']
+  ['sessionStorage', 'Session'],
+  ['siteData', 'Data']
 ];
 
 export function ScopeTabs() {
@@ -197,12 +200,17 @@ export function ScopeTabs() {
   const scope = useAppState((s) => s.scope);
   const cookieCount = useAppState((s) => selectScopedCookies(s).length);
   const storage = useAppState((s) => s.storage);
+  const siteData = useAppState((s) => s.siteData);
   const countFor = (id: Scope) =>
     id === 'cookies'
       ? cookieCount
-      : storage.area === id && storage.status === 'ready'
-        ? storage.entries.length
-        : null;
+      : id === 'siteData'
+        ? siteData.status === 'ready'
+          ? siteData.databases.length + siteData.caches.length
+          : null
+        : storage.area === id && storage.status === 'ready'
+          ? storage.entries.length
+          : null;
 
   return (
     <div className="p-segment" role="tablist" aria-label="What to show">
@@ -215,6 +223,7 @@ export function ScopeTabs() {
             role="tab"
             aria-selected={scope === id}
             className={scope === id ? 'is-on' : ''}
+            title={id === 'siteData' ? 'IndexedDB and Cache Storage (read-only)' : undefined}
             onClick={() => controller.setScope(id)}
           >
             {label}
@@ -231,7 +240,9 @@ export function SiteBar() {
   const scope = useAppState((s) => s.scope);
   const tab = useAppState((s) => s.tab);
   const siteMode = useAppState((s) => s.siteMode);
-  const origin = useAppState((s) => s.storage.origin);
+  const origin = useAppState((s) =>
+    s.scope === 'siteData' ? s.siteData.origin || s.tab.origin : s.storage.origin
+  );
   const settings = useAppState((s) => s.settings);
   const siteCount = useAppState(selectSiteCount);
   const cookieCount = useAppState((s) => selectScopedCookies(s).length);
