@@ -1,10 +1,10 @@
 // @ts-check
 
-import { getCookieStorageKey } from './cookie-data.js';
+import { getCookiePartitionSite, getCookieStorageKey } from './cookie-data.js';
 
 /**
  * @param {{
- *   cookies: Array<{ name: string; value: string; domain: string; path?: string; secure?: boolean; httpOnly?: boolean; sameSite?: string | null; expirationDate?: number; storeId?: string }>;
+ *   cookies: Array<{ name: string; value: string; domain: string; path?: string | undefined; secure?: boolean | undefined; httpOnly?: boolean | undefined; sameSite?: string | null | undefined; expirationDate?: number | undefined; storeId?: string | undefined }>;
  *   localStorageEntries: Array<{ key: string; value: string }>;
  *   sessionStorageEntries: Array<{ key: string; value: string }>;
  * }} profileState
@@ -29,9 +29,13 @@ export function diffProfileState(profileState, currentState) {
     added:
       cookieDiff.added.length + localStorageDiff.added.length + sessionStorageDiff.added.length,
     removed:
-      cookieDiff.removed.length + localStorageDiff.removed.length + sessionStorageDiff.removed.length,
+      cookieDiff.removed.length +
+      localStorageDiff.removed.length +
+      sessionStorageDiff.removed.length,
     changed:
-      cookieDiff.changed.length + localStorageDiff.changed.length + sessionStorageDiff.changed.length
+      cookieDiff.changed.length +
+      localStorageDiff.changed.length +
+      sessionStorageDiff.changed.length
   };
 
   return {
@@ -43,7 +47,7 @@ export function diffProfileState(profileState, currentState) {
 }
 
 /**
- * @param {Array<{ name: string; value: string; domain: string; path?: string; secure?: boolean; httpOnly?: boolean; sameSite?: string | null; expirationDate?: number; storeId?: string }>} profileCookies
+ * @param {Array<{ name: string; value: string; domain: string; path?: string | undefined; secure?: boolean | undefined; httpOnly?: boolean | undefined; sameSite?: string | null | undefined; expirationDate?: number | undefined; storeId?: string | undefined }>} profileCookies
  * @param {chrome.cookies.Cookie[]} currentCookies
  */
 function diffCookies(profileCookies, currentCookies) {
@@ -132,17 +136,20 @@ function diffStorageEntries(profileEntries, currentEntries) {
 }
 
 /**
- * @param {{ name: string; domain: string; path?: string; storeId?: string }} cookie
+ * @param {{ name: string; domain: string; path?: string | undefined; storeId?: string | undefined; partitionKey?: { topLevelSite?: string | undefined } | null }} cookie
  */
 function cookieIdentity(cookie) {
+  // Human-readable: this key is shown in the profile diff view.
   const baseKey = getCookieStorageKey(cookie);
   const path = cookie.path || '/';
   const storeId = cookie.storeId || '0';
-  return `${baseKey}:${path}:${storeId}`;
+  const partitionSite = getCookiePartitionSite(cookie);
+  const partitionSuffix = partitionSite ? ` [partitioned: ${partitionSite}]` : '';
+  return `${baseKey}:${path}:${storeId}${partitionSuffix}`;
 }
 
 /**
- * @param {{ value?: string; secure?: boolean; httpOnly?: boolean; sameSite?: string | null; expirationDate?: number }} cookie
+ * @param {{ value?: string | undefined; secure?: boolean | undefined; httpOnly?: boolean | undefined; sameSite?: string | null | undefined; expirationDate?: number | undefined }} cookie
  */
 function cookieComparableValue(cookie) {
   return JSON.stringify({
@@ -153,4 +160,3 @@ function cookieComparableValue(cookie) {
     expirationDate: typeof cookie.expirationDate === 'number' ? cookie.expirationDate : null
   });
 }
-

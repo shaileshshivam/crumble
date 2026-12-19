@@ -8,15 +8,19 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build && npm run validate:build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
-    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.typecheck.json",
+    "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
     "validate:build": "node ./scripts/validate-extension-build.mjs",
-    "quality": "npm run lint && npm run test && npm run build"
+    "quality": "npm run lint && npm run format && npm run test:coverage && npm run build",
+    "preview:ui": "vite --open /dev/preview.html",
+    "test:e2e": "npm run build && playwright test -c e2e/playwright.config.ts",
+    "test:coverage": "vitest run --coverage",
+    "icons": "node scripts/render-icons.mjs"
   },
   "repository": {
     "type": "git",
@@ -27,14 +31,16 @@
   },
   "homepage": "https://github.com/shaileshshivam/crumble#readme",
   "dependencies": {
-    "@fortawesome/fontawesome-free": "^6.7.2",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "zod": "^4.3.6"
+    "tldts": "^7.6.9"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.3.0",
     "@eslint/js": "^9.39.3",
+    "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/chrome": "^0.1.36",
@@ -42,6 +48,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react-swc": "^4.2.3",
+    "@vitest/coverage-v8": "^3.2.4",
     "eslint": "^9.39.3",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.0",

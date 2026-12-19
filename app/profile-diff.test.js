@@ -19,8 +19,20 @@ describe('profile-diff', () => {
   it('detects added, removed, and changed entries', () => {
     const profileState = {
       cookies: [
-        { name: 'session', value: 'old', domain: '.example.com', path: '/', sameSite: 'lax' },
-        { name: 'legacy', value: '1', domain: '.example.com', path: '/', sameSite: 'lax' }
+        {
+          name: 'session',
+          value: 'old',
+          domain: '.example.com',
+          path: '/',
+          sameSite: 'lax'
+        },
+        {
+          name: 'legacy',
+          value: '1',
+          domain: '.example.com',
+          path: '/',
+          sameSite: 'lax'
+        }
       ],
       localStorageEntries: [
         { key: 'theme', value: 'light' },
@@ -58,7 +70,15 @@ describe('profile-diff', () => {
 
   it('returns zero summary when states are equal', () => {
     const profileState = {
-      cookies: [{ name: 'session', value: 'same', domain: '.example.com', path: '/', sameSite: 'lax' }],
+      cookies: [
+        {
+          name: 'session',
+          value: 'same',
+          domain: '.example.com',
+          path: '/',
+          sameSite: 'lax'
+        }
+      ],
       localStorageEntries: [{ key: 'theme', value: 'dark' }],
       sessionStorageEntries: [{ key: 'sid', value: 'abc' }]
     };
@@ -73,4 +93,3 @@ describe('profile-diff', () => {
     expect(diff.summary).toEqual({ added: 0, removed: 0, changed: 0 });
   });
 });
-

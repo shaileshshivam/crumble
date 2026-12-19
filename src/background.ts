@@ -1,50 +1,31 @@
-const FAILED_TAB_ERROR = 'Could not get active tab ID to open side panel.';
-const SIDE_PANEL_UNAVAILABLE_ERROR = 'Side Panel API not available.';
+/**
+ * Service worker. Its only job: open the side panel when the toolbar icon
+ * (or the Alt+Shift+C shortcut, which triggers the action) is used. The
+ * panel is window-wide and follows the active tab. No state lives here.
+ */
 
-export interface SidePanelApi {
-  open(options: { tabId: number }): Promise<void>;
+export interface SidePanelBehaviorApi {
+  setPanelBehavior(behavior: { openPanelOnActionClick: boolean }): Promise<void>;
 }
 
-export interface ActionApi {
-  onClicked: {
-    addListener(callback: (tab: chrome.tabs.Tab) => void | Promise<void>): void;
-  };
-}
-
-export async function openSidePanelForTab(
-  tab: chrome.tabs.Tab | null | undefined,
-  sidePanelApi: SidePanelApi
+export async function enablePanelOnActionClick(
+  sidePanel: SidePanelBehaviorApi | undefined,
+  logger: Pick<typeof console, 'error'> = console
 ): Promise<boolean> {
-  if (!tab?.id) {
+  if (!sidePanel) {
+    logger.error('Crumble: the Side Panel API is not available in this browser.');
     return false;
   }
-
-  await sidePanelApi.open({ tabId: tab.id });
-  return true;
+  try {
+    await sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+    return true;
+  } catch (error) {
+    logger.error('Crumble: could not set the side panel to open from the toolbar.', error);
+    return false;
+  }
 }
 
-export function registerActionClickHandler(
-  actionApi: ActionApi,
-  sidePanelApi: SidePanelApi | undefined,
-  logger: Pick<typeof console, 'error'> = console
-): void {
-  actionApi.onClicked.addListener(async (tab) => {
-    if (!sidePanelApi) {
-      logger.error(SIDE_PANEL_UNAVAILABLE_ERROR);
-      return;
-    }
-
-    try {
-      const wasOpened = await openSidePanelForTab(tab, sidePanelApi);
-      if (!wasOpened) {
-        logger.error(FAILED_TAB_ERROR);
-      }
-    } catch (error) {
-      logger.error('Failed to open side panel.', error);
-    }
-  });
-}
-
-if (typeof chrome !== 'undefined' && chrome.action) {
-  registerActionClickHandler(chrome.action as unknown as ActionApi, chrome.sidePanel);
+if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
+  // Runs on every service worker start, so the behaviour is always set.
+  void enablePanelOnActionClick(chrome.sidePanel);
 }

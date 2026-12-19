@@ -1,0 +1,10 @@
+{
+  // Code that ships in the extension: browser + Chrome types only, so Node
+  // or test globals (Buffer, process, vi) can't slip into the bundle.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["chrome", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "app/**/*.js"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.test.js", "src/test/**"]
+}

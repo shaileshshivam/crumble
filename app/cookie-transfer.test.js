@@ -27,9 +27,37 @@ describe('cookie-transfer', () => {
         httpOnly: true,
         sameSite: 'lax',
         expirationDate: 1900000000,
-        storeId: '0'
+        storeId: '0',
+        hostOnly: false
       }
     ]);
+  });
+
+  it('exports host-only and partitioned cookies with their identity intact', () => {
+    const [cookie] = mapCookiesForExport([
+      {
+        name: 'embed',
+        value: 'v',
+        domain: 'widget.example',
+        hostOnly: true,
+        path: '/',
+        secure: true,
+        httpOnly: false,
+        sameSite: 'no_restriction',
+        session: true,
+        storeId: '0',
+        partitionKey: {
+          topLevelSite: 'https://site.test',
+          hasCrossSiteAncestor: false
+        }
+      }
+    ]);
+
+    expect(cookie.hostOnly).toBe(true);
+    expect(cookie.partitionKey).toEqual({
+      topLevelSite: 'https://site.test',
+      hasCrossSiteAncestor: false
+    });
   });
 
   it('throws when import payload is not an array', () => {
@@ -77,7 +105,8 @@ describe('cookie-transfer', () => {
         httpOnly: false,
         sameSite: 'strict',
         storeId: undefined,
-        expirationDate: 1700000100
+        expirationDate: 1700000100,
+        hostOnly: false
       },
       {
         name: 'old',
@@ -88,8 +117,41 @@ describe('cookie-transfer', () => {
         httpOnly: false,
         sameSite: 'lax',
         storeId: undefined,
-        expirationDate: undefined
+        expirationDate: undefined,
+        hostOnly: false
       }
     ]);
+  });
+
+  it('infers host-only from a missing leading dot for files from older versions', () => {
+    const plan = createCookieImportPlan([
+      { name: 'a', value: '1', domain: 'app.example.com' },
+      { name: 'b', value: '1', domain: '.example.com' },
+      { name: 'c', value: '1', domain: 'app.example.com', hostOnly: false }
+    ]);
+
+    expect(plan.validEntries.map((entry) => entry.hostOnly)).toEqual([true, false, false]);
+  });
+
+  it('keeps a valid partition key and drops a malformed one on import', () => {
+    const plan = createCookieImportPlan([
+      {
+        name: 'a',
+        value: '1',
+        domain: 'w.test',
+        partitionKey: { topLevelSite: 'https://s.test' }
+      },
+      {
+        name: 'b',
+        value: '1',
+        domain: 'w.test',
+        partitionKey: { topLevelSite: 42 }
+      }
+    ]);
+
+    expect(plan.validEntries[0].partitionKey).toEqual({
+      topLevelSite: 'https://s.test'
+    });
+    expect('partitionKey' in plan.validEntries[1]).toBe(false);
   });
 });

@@ -1,5 +1,7 @@
 // @ts-check
 
+import { normalizePartitionKey, resolveHostOnly } from './cookie-data.js';
+
 /**
  * @typedef {{
  *   name: string;
@@ -9,8 +11,10 @@
  *   secure: boolean;
  *   httpOnly: boolean;
  *   sameSite: string;
- *   storeId?: string;
- *   expirationDate?: number;
+ *   storeId?: string | undefined;
+ *   expirationDate?: number | undefined;
+ *   hostOnly: boolean;
+ *   partitionKey?: { topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined };
  * }} CookieImportDetails
  */
 
@@ -26,20 +30,27 @@
  *   sameSite: string | null | undefined;
  *   expirationDate: number | undefined;
  *   storeId: string | undefined;
+ *   hostOnly: boolean;
+ *   partitionKey?: { topLevelSite?: string | undefined; hasCrossSiteAncestor?: boolean | undefined };
  * }[]}
  */
 export function mapCookiesForExport(cookies) {
-  return cookies.map((cookie) => ({
-    name: cookie.name,
-    value: cookie.value,
-    domain: cookie.domain,
-    path: cookie.path,
-    secure: cookie.secure,
-    httpOnly: cookie.httpOnly,
-    sameSite: cookie.sameSite,
-    expirationDate: cookie.expirationDate,
-    storeId: cookie.storeId
-  }));
+  return cookies.map((cookie) => {
+    const partitionKey = normalizePartitionKey(cookie.partitionKey);
+    return {
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain,
+      path: cookie.path,
+      secure: cookie.secure,
+      httpOnly: cookie.httpOnly,
+      sameSite: cookie.sameSite,
+      expirationDate: cookie.expirationDate,
+      storeId: cookie.storeId,
+      hostOnly: resolveHostOnly(cookie),
+      ...(partitionKey ? { partitionKey } : {})
+    };
+  });
 }
 
 /**
@@ -63,15 +74,17 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
     }
 
     const candidate = /** @type {{
-     *  name?: unknown;
-     *  value?: unknown;
-     *  domain?: unknown;
-     *  path?: unknown;
-     *  secure?: unknown;
-     *  httpOnly?: unknown;
-     *  sameSite?: unknown;
-     *  storeId?: unknown;
-     *  expirationDate?: unknown;
+     *  name?: unknown | undefined;
+     *  value?: unknown | undefined;
+     *  domain?: unknown | undefined;
+     *  path?: unknown | undefined;
+     *  secure?: unknown | undefined;
+     *  httpOnly?: unknown | undefined;
+     *  sameSite?: unknown | undefined;
+     *  storeId?: unknown | undefined;
+     *  expirationDate?: unknown | undefined;
+     *  hostOnly?: unknown | undefined;
+     *  partitionKey?: unknown | undefined;
      * }} */ (cookie);
 
     if (
@@ -83,8 +96,11 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
       return;
     }
 
-    const hasFutureExpiration =
-      typeof candidate.expirationDate === 'number' && candidate.expirationDate * 1000 > nowMs;
+    const expirationDate =
+      typeof candidate.expirationDate === 'number' && candidate.expirationDate * 1000 > nowMs
+        ? candidate.expirationDate
+        : undefined;
+    const partitionKey = normalizePartitionKey(candidate.partitionKey);
 
     validEntries.push({
       name: candidate.name,
@@ -93,9 +109,12 @@ export function createCookieImportPlan(payload, nowMs = Date.now()) {
       path: typeof candidate.path === 'string' && candidate.path ? candidate.path : '/',
       secure: Boolean(candidate.secure),
       httpOnly: Boolean(candidate.httpOnly),
-      sameSite: typeof candidate.sameSite === 'string' && candidate.sameSite ? candidate.sameSite : 'lax',
+      sameSite:
+        typeof candidate.sameSite === 'string' && candidate.sameSite ? candidate.sameSite : 'lax',
       storeId: typeof candidate.storeId === 'string' ? candidate.storeId : undefined,
-      expirationDate: hasFutureExpiration ? candidate.expirationDate : undefined
+      expirationDate,
+      hostOnly: resolveHostOnly(candidate),
+      ...(partitionKey ? { partitionKey } : {})
     });
   });
 

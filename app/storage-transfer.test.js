@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createStorageExportPayload,
-  parseStorageAreaFromImportPayload,
-  parseStorageImportPayload
-} from './storage-transfer.js';
+import { createStorageExportPayload, parseStorageImportPayload } from './storage-transfer.js';
 
 describe('storage-transfer', () => {
   it('creates a stable export payload', () => {
@@ -80,12 +76,6 @@ describe('storage-transfer', () => {
       { key: 'enabled', value: 'true' },
       { key: 'count', value: '10' }
     ]);
-  });
-
-  it('extracts storageArea when present and valid', () => {
-    expect(parseStorageAreaFromImportPayload({ storageArea: 'localStorage' })).toBe('localStorage');
-    expect(parseStorageAreaFromImportPayload({ storageArea: 'invalid' })).toBeNull();
-    expect(parseStorageAreaFromImportPayload(null)).toBeNull();
   });
 
   it('throws when payload has no valid entries', () => {

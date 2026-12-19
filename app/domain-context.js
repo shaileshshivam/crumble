@@ -68,14 +68,14 @@ export function canEditCurrentDomain(domain) {
 }
 
 /**
- * @param {string} domain
- * @returns {string}
- */
-export function suggestDomainForCookie(domain) {
-  return domain.startsWith('.') ? domain : `.${domain}`;
-}
-
-/**
+ * Whether a cookie belongs to the page's host, using the browser's own rules:
+ *
+ * - host-only cookies (no leading dot / `hostOnly: true`) match the exact host
+ *   only, never subdomains;
+ * - domain cookies match the domain and any subdomain of it;
+ * - partitioned (CHIPS) cookies set by embeds on this page also belong here,
+ *   because their partition's top-level site is this page's site.
+ *
  * @param {chrome.cookies.Cookie} cookie
  * @param {string} currentDomain
  * @returns {boolean}
@@ -87,11 +87,39 @@ export function isCookieInCurrentDomain(cookie, currentDomain) {
 
   const normalizedHost = normalizeDomain(currentDomain);
   const normalizedCookieDomain = normalizeDomain(cookie.domain);
+  const hostOnly =
+    typeof cookie.hostOnly === 'boolean' ? cookie.hostOnly : !cookie.domain.startsWith('.');
 
+  const domainMatch = hostOnly
+    ? normalizedHost === normalizedCookieDomain
+    : normalizedHost === normalizedCookieDomain ||
+      normalizedHost.endsWith(`.${normalizedCookieDomain}`);
+
+  if (domainMatch) {
+    return true;
+  }
+
+  const partitionHost = getPartitionHost(cookie);
   return (
-    normalizedHost === normalizedCookieDomain ||
-    normalizedHost.endsWith(`.${normalizedCookieDomain}`)
+    partitionHost !== '' &&
+    (normalizedHost === partitionHost || normalizedHost.endsWith(`.${partitionHost}`))
   );
+}
+
+/**
+ * @param {chrome.cookies.Cookie} cookie
+ * @returns {string}
+ */
+function getPartitionHost(cookie) {
+  const partitionKey = /** @type {{ partitionKey?: { topLevelSite?: string } }} */ (cookie)
+    .partitionKey;
+  const site = partitionKey && partitionKey.topLevelSite;
+  if (typeof site !== 'string' || !site) return '';
+  try {
+    return normalizeDomain(new URL(site).hostname);
+  } catch {
+    return '';
+  }
 }
 
 /**

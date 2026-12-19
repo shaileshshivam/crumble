@@ -1,12 +1,13 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "allowJs": false
+    "allowJs": true
   },
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.d.ts",
+    "dev/**/*.tsx",
     "scripts/**/*.mjs",
     "manifest.config.ts",
     "vite.config.ts",

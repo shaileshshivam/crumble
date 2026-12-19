@@ -8,13 +8,13 @@ export const PROFILE_VERSION = 1;
 
 /**
  * @param {{
- *   id?: string;
+ *   id?: string | undefined;
  *   name: string;
  *   cookies: chrome.cookies.Cookie[];
  *   localStorageEntries: { key: string; value: string }[];
  *   sessionStorageEntries: { key: string; value: string }[];
- *   createdAt?: string;
- *   updatedAt?: string;
+ *   createdAt?: string | undefined;
+ *   updatedAt?: string | undefined;
  * }} input
  */
 export function createProfileRecord(input) {
@@ -39,81 +39,6 @@ export function createProfileRecord(input) {
 }
 
 /**
- * @param {{
- *   getItem: (key: string) => string | null;
- * }} storage
- * @param {string} [storageKey]
- */
-export function loadProfileRecords(storage, storageKey = PROFILE_STORAGE_KEY) {
-  const raw = storage.getItem(storageKey);
-  if (!raw) return [];
-
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    return parsed.filter(isProfileRecord);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * @param {{
- *   setItem: (key: string, value: string) => void;
- * }} storage
- * @param {ReturnType<typeof createProfileRecord>[]} records
- * @param {string} [storageKey]
- */
-export function saveProfileRecords(storage, records, storageKey = PROFILE_STORAGE_KEY) {
-  storage.setItem(storageKey, JSON.stringify(records));
-}
-
-/**
- * @param {{
- *   getItem: (key: string) => string | null;
- *   setItem: (key: string, value: string) => void;
- * }} storage
- * @param {ReturnType<typeof createProfileRecord>} profile
- * @param {string} [storageKey]
- */
-export function upsertProfileRecord(storage, profile, storageKey = PROFILE_STORAGE_KEY) {
-  const records = loadProfileRecords(storage, storageKey);
-  const existingIndex = records.findIndex((record) => record.id === profile.id);
-
-  if (existingIndex >= 0) {
-    const existing = records[existingIndex];
-    records[existingIndex] = {
-      ...profile,
-      createdAt: existing.createdAt,
-      updatedAt: new Date().toISOString()
-    };
-  } else {
-    records.push(profile);
-  }
-
-  saveProfileRecords(storage, records, storageKey);
-  return records;
-}
-
-/**
- * @param {{
- *   getItem: (key: string) => string | null;
- *   setItem: (key: string, value: string) => void;
- * }} storage
- * @param {string} profileId
- * @param {string} [storageKey]
- */
-export function removeProfileRecord(storage, profileId, storageKey = PROFILE_STORAGE_KEY) {
-  const records = loadProfileRecords(storage, storageKey);
-  const nextRecords = records.filter((record) => record.id !== profileId);
-  saveProfileRecords(storage, nextRecords, storageKey);
-  return nextRecords;
-}
-
-/**
  * @param {unknown} value
  * @returns {value is ReturnType<typeof createProfileRecord>}
  */
@@ -121,15 +46,15 @@ export function isProfileRecord(value) {
   if (!value || typeof value !== 'object') return false;
 
   const candidate = /** @type {{
-   *   kind?: unknown;
-   *   version?: unknown;
-   *   id?: unknown;
-   *   name?: unknown;
-   *   createdAt?: unknown;
-   *   updatedAt?: unknown;
-   *   cookies?: unknown;
-   *   localStorageEntries?: unknown;
-   *   sessionStorageEntries?: unknown;
+   *   kind?: unknown | undefined;
+   *   version?: unknown | undefined;
+   *   id?: unknown | undefined;
+   *   name?: unknown | undefined;
+   *   createdAt?: unknown | undefined;
+   *   updatedAt?: unknown | undefined;
+   *   cookies?: unknown | undefined;
+   *   localStorageEntries?: unknown | undefined;
+   *   sessionStorageEntries?: unknown | undefined;
    * }} */ (value);
 
   return (
@@ -157,7 +82,10 @@ function normalizeStorageEntries(entries) {
       return;
     }
 
-    deduped.set(entry.key, typeof entry.value === 'string' ? entry.value : String(entry.value ?? ''));
+    deduped.set(
+      entry.key,
+      typeof entry.value === 'string' ? entry.value : String(entry.value ?? '')
+    );
   });
 
   return [...deduped.entries()].map(([key, value]) => ({ key, value }));
@@ -166,4 +94,3 @@ function normalizeStorageEntries(entries) {
 function createProfileId() {
   return `profile_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
-

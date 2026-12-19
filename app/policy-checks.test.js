@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countPolicyWarnings, evaluateCookiePolicies } from './policy-checks.js';
+import { evaluateCookiePolicies, isPublicHost } from './policy-checks.js';
 
 function makeCookie(overrides = {}) {
   return /** @type {chrome.cookies.Cookie} */ ({
@@ -16,49 +16,48 @@ function makeCookie(overrides = {}) {
   });
 }
 
+const codes = (overrides) => evaluateCookiePolicies(makeCookie(overrides)).map((w) => w.code);
+
 describe('policy-checks', () => {
-  it('returns no warnings for compliant cookie', () => {
-    expect(evaluateCookiePolicies(makeCookie())).toEqual([]);
+  it('passes a Secure cookie', () => {
+    expect(codes({})).toEqual([]);
   });
 
-  it('flags insecure sensitive cookie and samesite issues', () => {
-    const warnings = evaluateCookiePolicies(
-      makeCookie({
-        name: 'authToken',
-        secure: false,
-        httpOnly: false,
-        sameSite: 'no_restriction'
-      })
-    );
+  it('flags a non-Secure cookie only on public sites', () => {
+    expect(codes({ secure: false, domain: 'shop.co.uk' })).toEqual(['secure-missing']);
+    for (const domain of [
+      'localhost',
+      'app.localhost',
+      '127.0.0.1',
+      '[::1]',
+      'intranet',
+      'api.test',
+      'printer.local',
+      'svc.internal',
+      'nas.home.arpa'
+    ]) {
+      expect(codes({ secure: false, domain }), domain).toEqual([]);
+    }
+  });
 
-    expect(warnings.map((warning) => warning.code)).toEqual([
+  it('does not guess from names or flag browser defaults', () => {
+    // A name that looks like a token, readable by scripts, no SameSite: all legitimate.
+    expect(codes({ name: 'authToken', httpOnly: false, sameSite: 'unspecified' })).toEqual([]);
+  });
+
+  it('flags SameSite=None without Secure everywhere, because browsers reject it', () => {
+    expect(codes({ secure: false, sameSite: 'no_restriction', domain: 'localhost' })).toEqual([
+      'samesite-none-insecure'
+    ]);
+    expect(codes({ secure: false, sameSite: 'no_restriction' })).toEqual([
       'secure-missing',
-      'httponly-missing',
       'samesite-none-insecure'
     ]);
   });
 
-  it('flags missing samesite', () => {
-    const warnings = evaluateCookiePolicies(
-      makeCookie({
-        sameSite: undefined
-      })
-    );
-
-    expect(warnings.map((warning) => warning.code)).toContain('samesite-missing');
-  });
-
-  it('counts warnings across cookie list', () => {
-    const warningCount = countPolicyWarnings([
-      makeCookie(),
-      makeCookie({
-        secure: false,
-        httpOnly: false,
-        sameSite: 'no_restriction'
-      })
-    ]);
-
-    expect(warningCount).toBe(3);
+  it('recognises public hosts', () => {
+    expect(isPublicHost('.github.com')).toBe(true);
+    expect(isPublicHost('github.com.')).toBe(true);
+    expect(isPublicHost('')).toBe(false);
   });
 });
-

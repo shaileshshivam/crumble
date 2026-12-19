@@ -38,16 +38,16 @@ export function parseProfileImportPayload(input) {
   }
 
   const candidate = /** @type {{
-   * kind?: unknown;
-   * version?: unknown;
-   * profile?: unknown;
-   * id?: unknown;
-   * name?: unknown;
-   * createdAt?: unknown;
-   * updatedAt?: unknown;
-   * cookies?: unknown;
-   * localStorageEntries?: unknown;
-   * sessionStorageEntries?: unknown;
+   * kind?: unknown | undefined;
+   * version?: unknown | undefined;
+   * profile?: unknown | undefined;
+   * id?: unknown | undefined;
+   * name?: unknown | undefined;
+   * createdAt?: unknown | undefined;
+   * updatedAt?: unknown | undefined;
+   * cookies?: unknown | undefined;
+   * localStorageEntries?: unknown | undefined;
+   * sessionStorageEntries?: unknown | undefined;
    * }} */ (input);
 
   if (candidate.kind === PROFILE_EXPORT_KIND && candidate.version === PROFILE_EXPORT_VERSION) {
@@ -83,11 +83,11 @@ function normalizeV2Profile(profileInput) {
   }
 
   const profile = /** @type {{
-   * id?: unknown;
-   * name?: unknown;
-   * createdAt?: unknown;
-   * updatedAt?: unknown;
-   * state?: unknown;
+   * id?: unknown | undefined;
+   * name?: unknown | undefined;
+   * createdAt?: unknown | undefined;
+   * updatedAt?: unknown | undefined;
+   * state?: unknown | undefined;
    * }} */ (profileInput);
 
   if (!profile.state || typeof profile.state !== 'object') {
@@ -95,16 +95,16 @@ function normalizeV2Profile(profileInput) {
   }
 
   const state = /** @type {{
-   * cookies?: unknown;
-   * storage?: unknown;
+   * cookies?: unknown | undefined;
+   * storage?: unknown | undefined;
    * }} */ (profile.state);
   if (!state.storage || typeof state.storage !== 'object') {
     throw new Error('Invalid v2 profile storage state.');
   }
 
   const storage = /** @type {{
-   * localStorage?: unknown;
-   * sessionStorage?: unknown;
+   * localStorage?: unknown | undefined;
+   * sessionStorage?: unknown | undefined;
    * }} */ (state.storage);
 
   return createProfileRecord({
@@ -133,13 +133,13 @@ function normalizeV1Profile(legacyProfileInput) {
   }
 
   const legacy = /** @type {{
-   * id?: unknown;
-   * name?: unknown;
-   * createdAt?: unknown;
-   * updatedAt?: unknown;
-   * cookies?: unknown;
-   * localStorageEntries?: unknown;
-   * sessionStorageEntries?: unknown;
+   * id?: unknown | undefined;
+   * name?: unknown | undefined;
+   * createdAt?: unknown | undefined;
+   * updatedAt?: unknown | undefined;
+   * cookies?: unknown | undefined;
+   * localStorageEntries?: unknown | undefined;
+   * sessionStorageEntries?: unknown | undefined;
    * }} */ (legacyProfileInput);
 
   return createProfileRecord({
@@ -158,4 +158,3 @@ function normalizeV1Profile(legacyProfileInput) {
       : []
   });
 }
-
