@@ -170,6 +170,7 @@ npm run build        # Type-check, production build, package checks
 npm run lint         # ESLint, no warnings allowed
 npm run format:write # Prettier
 npm run store:assets # Chrome Web Store screenshots and promo tile, into store/
+npm run package      # Full checks, then the store upload zip: release/crumble-<version>.zip
 ```
 
 `npm run preview:ui` is the quickest way to work on the interface. It runs the real panel against in-memory Chrome APIs, with sample cookies, storage, a 1,234-record IndexedDB store and cached responses.
@@ -257,3 +258,7 @@ Tokens live in `design-system/graphite.css`.
 ---
 
 Built with React 19, TypeScript, Vite and CRXJS.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Shailesh Shivam

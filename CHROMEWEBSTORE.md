@@ -142,6 +142,8 @@ Stored on the device only:
 
 Bump `version` in `manifest.json` above any version already published before uploading.
 
+To make the upload, run `npm run package`. It runs every check, then writes `release/crumble-<version>.zip` with `manifest.json` at its root.
+
 ## Review Notes
 
 ### Known Issues / Limitations
