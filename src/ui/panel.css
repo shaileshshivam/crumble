@@ -2726,26 +2726,32 @@ span.p-field-warn {
   min-width: 0;
 }
 
-.p-sd-section + .p-sd-section {
-  margin-top: 10px;
+.p-sd-switch {
+  flex: none;
 }
 
-/* Section heading, sticky like the site groups. */
-.p-sd-section-head {
-  position: sticky;
-  top: -4px;
-  z-index: 2;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+.p-sd-switch > button {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.p-sd-summary {
   margin: 0;
-  padding: 10px 16px 6px;
-  font: 600 11px/1.2 var(--g-font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--g-text-sub);
-  background: color-mix(in oklch, var(--g-bg) 88%, transparent);
-  backdrop-filter: blur(10px) saturate(1.4);
+  padding: 10px 16px 2px;
+  font: 400 12px/1.3 var(--g-font-sans);
+  color: var(--g-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* An empty store or cache: still openable, drawn quieter. */
+.p-sd-row.is-empty .p-row-name,
+.p-sd-row.is-empty .p-row-icon {
+  opacity: 0.6;
+}
+
+.p-sd-row.is-empty .p-row-meta {
+  font-size: 11.5px;
 }
 
 .p-sd-section-count {

@@ -53,6 +53,7 @@ import {
   type Notice,
   type Overlay,
   type Scope,
+  type SiteDataKind,
   type SiteDataStep,
   type SiteMode
 } from './app-state';
@@ -1370,6 +1371,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
         caches: caches.status === 'fulfilled' ? caches.value.caches : [],
         dbError: databases.status === 'rejected' ? reason(databases.reason) : null,
         cacheError: caches.status === 'rejected' ? reason(caches.reason) : null,
+        kind: get().siteData.kind,
         path: get().siteData.path,
         revision: get().siteData.revision + 1
       }
@@ -1394,6 +1396,17 @@ export function createAppController(store: Store<AppState>, services: Services) 
   }
 
   /** Goes back to a depth: 0 is the overview; by default one step up. */
+  /** Switches the overview between IndexedDB and Cache Storage. */
+  function setSiteDataKind(kind: SiteDataKind) {
+    const { siteData, search } = get();
+    if (siteData.kind === kind && siteData.path.length === 0) return;
+    // A search inside a store or cache doesn't carry over; one over names does.
+    set({
+      siteData: { ...siteData, kind, path: [] },
+      ...(siteData.path.length ? { search: '' } : { search })
+    });
+  }
+
   function siteDataBack(depth?: number) {
     const { siteData } = get();
     const to = depth ?? Math.max(0, siteData.path.length - 1);
@@ -1407,6 +1420,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
   const siteData = {
     load: loadSiteData,
     open: openSiteData,
+    setKind: setSiteDataKind,
     back: siteDataBack,
     records: (db: string, store: string, offset: number, query = '') =>
       services.siteData!.records(siteDataTab(), db, store, offset, query),

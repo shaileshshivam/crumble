@@ -46,7 +46,7 @@ The panel has four tabs: **Cookies**, **Local** (localStorage), **Session** (ses
 
 Read-only. Crumble never writes here, and reading never creates or upgrades a database.
 
-- **Overview**: every IndexedDB database with its version and object stores (record count, key path, indexes), and every Cache Storage cache with its number of requests.
+- **IndexedDB or Cache Storage**, switched beside the site name (IndexedDB first, each with its count): every database with its version and object stores (record count, key path, indexes), or every cache with its number of requests. Empty stores and caches are drawn quieter.
 - **Records**: 50 at a time with **Load more**, each with a one-line preview and its size. Opening a record reads its whole value into the viewer. Values over 256 KB are cut off, and the viewer says so.
 - **Cached responses**: requests 100 at a time. A response opens to its status, headers and text body.
 - **Search**: in the overview, search matches database, store and cache names. Inside a store it matches keys and values, and inside a cache it matches URLs.

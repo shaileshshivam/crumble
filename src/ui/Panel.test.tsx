@@ -811,6 +811,7 @@ describe('panel', () => {
     const idb = await screen.findByRole('region', { name: 'IndexedDB' });
     expect(within(idb).getByText('Busy upgrading.')).toBeTruthy();
     expect(within(screen.getByRole('tab', { name: /Data/ })).getByText('3')).toBeTruthy();
+    expect(within(screen.getByRole('radio', { name: /Cache/ })).getByText('1')).toBeTruthy();
 
     // A store: the first 50 records, then the rest on Load more.
     fireEvent.click(within(idb).getByRole('button', { name: /orders/ }));
@@ -836,9 +837,15 @@ describe('panel', () => {
     // Escape closes the record; leaving the store clears its search.
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('region', { name: 'Record' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'All data' }));
+    fireEvent.click(screen.getByRole('button', { name: 'IndexedDB' }));
     expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search' }).value).toBe('');
 
+    // The switch beside the site shows caches instead; IndexedDB is first.
+    expect(screen.getByRole('radio', { name: /IndexedDB/ }).getAttribute('aria-checked')).toBe(
+      'true'
+    );
+    expect(screen.queryByRole('region', { name: 'Cache Storage' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /Cache/ }));
     // Caches: a request opens to its status, headers and body.
     const caches = await screen.findByRole('region', { name: 'Cache Storage' });
     fireEvent.click(within(caches).getByRole('button', { name: /v1/ }));

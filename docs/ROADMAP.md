@@ -224,7 +224,7 @@ Shipped, with a narrower design than planned: no `registerContentScripts`. A wat
 
 New scopes listing databases, object stores and records (paged), and caches with their request URLs. Read-only first; values decoded with the existing viewer.
 
-First shipped as a **Site data** sheet behind ⋯, which was hard to find. It is now the fourth tab, **Data** (key `4`): an overview of databases, stores and caches; a store's records or a cache's requests in the main list; a record or response in a detail sheet. Editing, import and All sites don't apply there, and the footer offers **Read again** instead of Add.
+First shipped as a **Site data** sheet behind ⋯, which was hard to find. It is now the fourth tab, **Data** (key `4`): a switch beside the site name picks IndexedDB (the default) or Cache Storage, so each list fits without scrolling past the other; a store's records or a cache's requests in the main list; a record or response in a detail sheet. Editing, import and All sites don't apply there, and the footer offers **Read again** instead of Add.
 
 - **Large data:** list rows carry a 160-character preview and the value's size; the whole record is read only when opened. Records load 50 at a time and requests 100 at a time, with Load more.
 - **Search:** names in the overview; keys and values inside a store (read in the page, at most 10,000 records, and said so when it stops early); URLs inside a cache. Moving between levels clears the search.

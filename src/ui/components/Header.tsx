@@ -1,3 +1,4 @@
+import { SiteDataSwitch } from './SiteData';
 import { useEffect, useRef, type RefObject } from 'react';
 import {
   BrandMark,
@@ -315,6 +316,7 @@ export function SiteBar() {
           </button>
         </>
       ) : null}
+      {scope === 'siteData' && tab.isWebPage ? <SiteDataSwitch /> : null}
       {scope === 'cookies' && tab.isWebPage ? (
         <button
           type="button"

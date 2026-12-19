@@ -172,6 +172,7 @@ function DataRow({
   meta,
   mono = true,
   subMono = true,
+  empty = false,
   label,
   onOpen
 }: {
@@ -183,11 +184,13 @@ function DataRow({
   mono?: boolean;
   /** The second line is code (a value) rather than a description. */
   subMono?: boolean;
+  /** Nothing inside: drawn quieter. */
+  empty?: boolean;
   label: string;
   onOpen(): void;
 }) {
   return (
-    <li className="p-row p-sd-row">
+    <li className={`p-row p-sd-row${empty ? ' is-empty' : ''}`}>
       <button type="button" className="p-row-main" onClick={onOpen} aria-label={label}>
         <span className="p-row-icon" data-kind={kind} aria-hidden="true">
           {icon}
@@ -269,6 +272,37 @@ function matches(text: string, query: string) {
   return text.toLowerCase().includes(query);
 }
 
+/** IndexedDB or Cache Storage, beside the site name. */
+export function SiteDataSwitch() {
+  const controller = useController();
+  const siteData = useAppState((s) => s.siteData);
+  const list = siteData.path.find((step) => step.kind === 'store' || step.kind === 'cache');
+  const active = list ? (list.kind === 'store' ? 'idb' : 'cache') : siteData.kind;
+  const ready = siteData.status === 'ready';
+  const options = [
+    ['idb', 'IndexedDB', siteData.databases.length, siteData.dbError],
+    ['cache', 'Cache', siteData.caches.length, siteData.cacheError]
+  ] as const;
+  return (
+    <div className="p-segment is-small p-sd-switch" role="radiogroup" aria-label="Site data">
+      {options.map(([kind, label, count, error]) => (
+        <button
+          key={kind}
+          type="button"
+          role="radio"
+          aria-checked={active === kind}
+          className={active === kind ? 'is-on' : ''}
+          title={kind === 'idb' ? 'IndexedDB databases' : 'Cache Storage'}
+          onClick={() => controller.siteData.setKind(kind)}
+        >
+          {label}
+          {ready && !error ? <span className="p-count">{count}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Overview() {
   const controller = useController();
   const siteData = useAppState((s) => s.siteData);
@@ -287,37 +321,47 @@ function Overview() {
   const caches = search
     ? siteData.caches.filter((cache) => matches(cache.name, search))
     : siteData.caches;
+  const isIdb = siteData.kind === 'idb';
+  const shown = isIdb ? databases.length : caches.length;
+  const elsewhere = isIdb ? caches.length : databases.length;
 
-  if (search && databases.length === 0 && caches.length === 0) {
+  if (search && shown === 0) {
     return (
       <EmptyState
         icon={<SearchIcon size={20} />}
         title="Nothing matches"
-        text="Search looks at database, store and cache names here. Open a store or cache to search inside it."
-        action={{ label: 'Clear search', run: () => controller.setSearch('') }}
+        text={`No ${isIdb ? 'database or store' : 'cache'} name contains “${search}”. Open a store or cache to search inside it.`}
+        action={
+          elsewhere
+            ? {
+                label: `Show ${elsewhere} in ${isIdb ? 'Cache Storage' : 'IndexedDB'}`,
+                run: () => controller.siteData.setKind(isIdb ? 'cache' : 'idb')
+              }
+            : { label: 'Clear search', run: () => controller.setSearch('') }
+        }
       />
     );
   }
 
   const storeCount = siteData.databases.reduce((n, db) => n + db.stores.length, 0);
 
-  return (
-    <div className="p-sd" onKeyDown={onListKeyDown}>
-      <section className="p-sd-section" aria-label="IndexedDB">
-        <h2 className="p-sd-section-head">
-          IndexedDB
-          {siteData.databases.length ? (
-            <span className="p-sd-section-count">
-              {plural(siteData.databases.length, 'database')} · {plural(storeCount, 'store')}
-            </span>
-          ) : null}
-        </h2>
-        {siteData.dbError ? (
-          <p className="p-sd-note is-error">{siteData.dbError}</p>
-        ) : databases.length === 0 ? (
-          <p className="p-sd-note">This site keeps no IndexedDB databases.</p>
-        ) : (
-          databases.map((db: DbInfo) => (
+  return isIdb ? (
+    <section className="p-sd" aria-label="IndexedDB" onKeyDown={onListKeyDown}>
+      {siteData.dbError ? (
+        <ErrorState text={siteData.dbError} onRetry={() => void controller.siteData.load()} />
+      ) : databases.length === 0 ? (
+        <EmptyState
+          icon={<KindIcons.storage size={20} />}
+          title="No databases"
+          text="This site keeps nothing in IndexedDB."
+        />
+      ) : (
+        <>
+          <p className="p-sd-summary">
+            {plural(siteData.databases.length, 'database')} · {plural(storeCount, 'store')}
+            {search ? ` · ${plural(databases.length, 'match', 'matches')}` : ''}
+          </p>
+          {databases.map((db: DbInfo) => (
             <div key={db.name} className="p-sd-db">
               <div className="p-sd-db-head">
                 <KindIcons.storage size={13} />
@@ -343,31 +387,42 @@ function Overview() {
                       label={`${store.name}, ${plural(store.count, 'record')}`}
                       sub={storeSummary(store)}
                       subMono={false}
-                      meta={store.count.toLocaleString()}
+                      meta={store.count ? store.count.toLocaleString() : 'Empty'}
+                      empty={store.count === 0}
                       onOpen={() => open({ kind: 'store', db: db.name, store })}
                     />
                   ))}
                 </ul>
               )}
             </div>
-          ))
-        )}
-      </section>
-
-      <section className="p-sd-section" aria-label="Cache Storage">
-        <h2 className="p-sd-section-head">
-          Cache Storage
-          {siteData.caches.length ? (
-            <span className="p-sd-section-count">{plural(siteData.caches.length, 'cache')}</span>
-          ) : null}
-        </h2>
-        {siteData.cacheError ? (
-          <p className="p-sd-note is-error">{siteData.cacheError}</p>
-        ) : caches.length === 0 ? (
-          <p className="p-sd-note">
-            {search ? 'No cache names match.' : 'This site keeps no Cache Storage.'}
+          ))}
+        </>
+      )}
+    </section>
+  ) : (
+    <section className="p-sd" aria-label="Cache Storage" onKeyDown={onListKeyDown}>
+      {siteData.cacheError ? (
+        <EmptyState
+          icon={<ArchiveIcon size={20} />}
+          title="No Cache Storage here"
+          text={siteData.cacheError}
+        />
+      ) : caches.length === 0 ? (
+        <EmptyState
+          icon={<ArchiveIcon size={20} />}
+          title="No caches"
+          text="This site keeps nothing in Cache Storage."
+        />
+      ) : (
+        <>
+          <p className="p-sd-summary">
+            {plural(siteData.caches.length, 'cache')} ·{' '}
+            {plural(
+              siteData.caches.reduce((n, cache) => n + cache.count, 0),
+              'request'
+            )}
+            {search ? ` · ${plural(caches.length, 'match', 'matches')}` : ''}
           </p>
-        ) : (
           <ul className="p-list">
             {caches.map((cache: CacheInfo) => (
               <DataRow
@@ -378,14 +433,15 @@ function Overview() {
                 label={`${cache.name}, ${plural(cache.count, 'request')}`}
                 sub={plural(cache.count, 'cached request')}
                 subMono={false}
-                meta={cache.count.toLocaleString()}
+                meta={cache.count ? cache.count.toLocaleString() : 'Empty'}
+                empty={cache.count === 0}
                 onOpen={() => open({ kind: 'cache', cache })}
               />
             ))}
           </ul>
-        )}
-      </section>
-    </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -420,7 +476,7 @@ function Records({ db, store }: { db: string; store: DbStoreInfo }) {
   return (
     <div className="p-sd" onKeyDown={onListKeyDown}>
       <LevelHead
-        back="All data"
+        back="IndexedDB"
         icon={<TableIcon size={16} />}
         title={store.name}
         meta={
@@ -533,7 +589,7 @@ function CacheEntries({ cache }: { cache: CacheInfo }) {
   return (
     <div className="p-sd" onKeyDown={onListKeyDown}>
       <LevelHead
-        back="All data"
+        back="Cache Storage"
         icon={<ArchiveIcon size={16} />}
         title={cache.name}
         meta={`Cache Storage · ${plural(total, 'request')}`}

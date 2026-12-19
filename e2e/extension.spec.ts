@@ -689,7 +689,8 @@ test.describe('with site access', () => {
     await record.locator('.p-back').click();
 
     // Plain http has no Cache Storage; that's said, not hidden.
-    await panel.getByRole('button', { name: 'All data' }).click();
+    await panel.getByRole('button', { name: 'IndexedDB', exact: true }).click();
+    await panel.getByRole('radio', { name: /Cache/ }).click();
     await expect(panel.getByRole('region', { name: 'Cache Storage' })).toContainText(
       /needs a secure page/
     );
@@ -716,6 +717,7 @@ test.describe('with site access', () => {
     });
     panel = await openPanel();
     await openData();
+    await panel.getByRole('radio', { name: /Cache/ }).click();
     await panel
       .getByRole('region', { name: 'Cache Storage' })
       .getByRole('button', { name: /v1, 2 requests/ })

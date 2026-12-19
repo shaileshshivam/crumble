@@ -26,6 +26,8 @@ export type SiteDataStep =
   | { kind: 'cache'; cache: CacheInfo }
   | { kind: 'entry'; cache: CacheInfo; entry: CacheEntry };
 
+export type SiteDataKind = 'idb' | 'cache';
+
 /** IndexedDB and Cache Storage of the page's origin (read-only). */
 export interface SiteDataState {
   status: LoadStatus;
@@ -35,6 +37,8 @@ export interface SiteDataState {
   /** Why databases or caches couldn't be read; the other may still show. */
   dbError: string | null;
   cacheError: string | null;
+  /** Which list the overview shows: IndexedDB first. */
+  kind: SiteDataKind;
   /** Where the user is: empty for the overview. */
   path: SiteDataStep[];
   /** Bumped on every read, so open views read again too. */
@@ -160,6 +164,7 @@ export function createInitialState(): AppState {
       caches: [],
       dbError: null,
       cacheError: null,
+      kind: 'idb',
       path: [],
       revision: 0
     },
