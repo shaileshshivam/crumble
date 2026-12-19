@@ -58,7 +58,7 @@ test.describe('operations', () => {
 
     await panel.getByRole('textbox', { name: 'Name' }).fill('unicode_pref');
     await panel.getByRole('textbox', { name: 'Value' }).fill('héllo ✓ "quoted" =x');
-    await panel.getByLabel('SameSite').selectOption('strict');
+    await panel.getByRole('radio', { name: 'Strict' }).click();
     await panel.getByRole('button', { name: 'In 1 day' }).click();
     await submit(panel, 'Add cookie');
     // The new cookie opens; back to the list.
@@ -298,7 +298,7 @@ test.describe('performance with a large profile', () => {
     // All sites: 3,000+ cookies grouped under ~150 headings.
     const allStart = Date.now();
     await panel.getByRole('button', { name: 'All sites' }).click();
-    await expect(panel.getByText(/\d+ sites · 3,?0\d\d cookies/)).toBeVisible({ timeout: 10_000 });
+    await expect(panel.getByTitle(/\d+ sites · 3,?0\d\d cookies/)).toBeVisible({ timeout: 10_000 });
     const allMs = Date.now() - allStart;
 
     // A search keystroke, timed from input to the list settling.

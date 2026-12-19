@@ -188,7 +188,15 @@ export function ValueViewer({ name, raw, nowMs }: ValueViewerProps) {
 function JwtStatus({ decoded, nowMs }: { decoded: DecodedValue; nowMs: number }) {
   const jwt = decoded.jwt;
   if (!jwt) return null;
-  const state = jwt.expired === true ? 'expired' : jwt.expired === false ? 'valid' : 'none';
+  // Colour only when it matters: expired, or expiring within the hour.
+  const state =
+    jwt.expired === true
+      ? 'expired'
+      : jwt.expiresAtMs !== null && jwt.expiresAtMs - nowMs < 3_600_000
+        ? 'soon'
+        : jwt.expired === false
+          ? 'valid'
+          : 'none';
   return (
     <div className={`vv-jwt is-${state}`}>
       <div className="vv-jwt-row">

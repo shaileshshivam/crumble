@@ -328,6 +328,17 @@ const PRESETS: Array<[ExpiryPreset, string]> = [
   ['30d', 'In 30 days']
 ];
 
+const SAME_SITE_OPTIONS: Array<{ value: SameSite; label: string; hint: string }> = [
+  { value: 'lax', label: 'Lax', hint: 'Sent on same-site requests and top-level navigation.' },
+  { value: 'strict', label: 'Strict', hint: 'Sent on same-site requests only.' },
+  {
+    value: 'no_restriction',
+    label: 'None',
+    hint: 'Sent everywhere, including embeds. Needs Secure.'
+  },
+  { value: 'unspecified', label: 'Not set', hint: 'Browser default, which acts as Lax.' }
+];
+
 export function CookieEditor({ cookie }: { cookie: Cookie | null }) {
   const controller = useController();
   const tab = useAppState((s) => s.tab);
@@ -484,18 +495,31 @@ export function CookieEditor({ cookie }: { cookie: Cookie | null }) {
 
       <Field label="SameSite" error={shownErrors.sameSite}>
         {(id, describedBy) => (
-          <select
-            id={id}
-            className="p-input"
-            value={draft.sameSite}
-            aria-describedby={describedBy}
-            onChange={(e) => update('sameSite', e.target.value as SameSite)}
-          >
-            <option value="lax">Lax: sent on top-level navigation</option>
-            <option value="strict">Strict: same-site requests only</option>
-            <option value="no_restriction">None: sent everywhere (needs Secure)</option>
-            <option value="unspecified">Not set (browser default, Lax)</option>
-          </select>
+          <>
+            <div
+              id={id}
+              className="p-segment is-small"
+              role="radiogroup"
+              aria-label="SameSite"
+              aria-describedby={describedBy}
+            >
+              {SAME_SITE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.sameSite === option.value}
+                  className={draft.sameSite === option.value ? 'is-on' : undefined}
+                  onClick={() => update('sameSite', option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="p-hint">
+              {SAME_SITE_OPTIONS.find((option) => option.value === draft.sameSite)?.hint}
+            </p>
+          </>
         )}
       </Field>
       <div className="p-checks">

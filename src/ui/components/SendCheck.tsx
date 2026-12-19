@@ -11,17 +11,18 @@ import {
 import { useAppState, useController } from '../app-context';
 import { maskValue } from '../format';
 import { Sheet } from './Detail';
+import { CheckIcon, CloseIcon } from '../../components/value/icons';
 
 const KINDS: Array<{ kind: RequestKind; label: string; hint: string }> = [
   { kind: 'same-site', label: 'Same site', hint: 'A request from a page on the same site' },
   {
     kind: 'cross-site-navigation',
-    label: 'Link from another site',
+    label: 'From a link',
     hint: 'Following a link to this URL from another site (a top-level GET)'
   },
   {
     kind: 'cross-site-embed',
-    label: 'Embedded on another site',
+    label: 'Embedded',
     hint: 'A fetch, image or iframe for this URL on a page of another site'
   }
 ];
@@ -36,6 +37,7 @@ export function SendCheckSheet() {
   const [topLevel, setTopLevel] = useState('https://example.com');
   // Captured once: the sheet answers for the moment it was opened.
   const [now] = useState(() => Date.now());
+  const [headerOpen, setHeaderOpen] = useState(false);
   const urlId = useId();
   const topId = useId();
 
@@ -104,14 +106,14 @@ export function SendCheckSheet() {
         />
       </div>
 
-      <div className="p-sc-kinds" role="radiogroup" aria-label="Request type">
+      <div className="p-segment is-small p-sc-kinds" role="radiogroup" aria-label="Request type">
         {KINDS.map((option) => (
           <button
             key={option.kind}
             type="button"
             role="radio"
             aria-checked={kind === option.kind}
-            className={`p-sc-kind${kind === option.kind ? ' is-on' : ''}`}
+            className={kind === option.kind ? 'is-on' : undefined}
             title={option.hint}
             onClick={() => setKind(option.kind)}
           >
@@ -119,6 +121,7 @@ export function SendCheckSheet() {
           </button>
         ))}
       </div>
+      <p className="p-sc-kind-hint">{KINDS.find((option) => option.kind === kind)?.hint}.</p>
 
       {kind === 'cross-site-embed' ? (
         <div className="p-field">
@@ -149,14 +152,28 @@ export function SendCheckSheet() {
             </h3>
             {result.sent.length ? (
               <>
-                <pre className="p-sc-header" aria-label="Cookie header">
-                  <span className="p-sc-header-k">Cookie:</span>{' '}
-                  {mask
-                    ? result.sent
-                        .map((v) => `${v.cookie.name}=${maskValue('').slice(0, 6)}`)
-                        .join('; ')
-                    : result.header}
-                </pre>
+                <div className={`p-sc-header-wrap${headerOpen ? ' is-open' : ''}`}>
+                  <pre className="p-sc-header" aria-label="Cookie header">
+                    <span className="p-sc-header-k">Cookie:</span>{' '}
+                    {mask
+                      ? result.sent
+                          .map((v) => `${v.cookie.name}=${maskValue('').slice(0, 6)}`)
+                          .join('; ')
+                      : result.header}
+                  </pre>
+                  {result.header.length > 160 ? (
+                    <button
+                      type="button"
+                      className="p-link-btn p-sc-header-more"
+                      aria-expanded={headerOpen}
+                      onClick={() => setHeaderOpen(!headerOpen)}
+                    >
+                      {headerOpen
+                        ? 'Show less'
+                        : `Show all ${result.header.length.toLocaleString('en-US')} characters`}
+                    </button>
+                  ) : null}
+                </div>
                 {thirdParty ? (
                   <p className="p-filter-hint">
                     Cookies marked “third-party” go only if this browser allows third-party cookies.
@@ -205,6 +222,9 @@ function VerdictRow({ verdict, url }: { verdict: SendVerdict; url: URL }) {
   const { cookie } = verdict;
   return (
     <li className={`p-sc-row${verdict.sent ? '' : ' is-blocked'}`}>
+      <span className="p-sc-mark" aria-hidden="true">
+        {verdict.sent ? <CheckIcon size={12} /> : <CloseIcon size={11} />}
+      </span>
       <div className="p-tl-title">
         <button
           type="button"
@@ -229,7 +249,7 @@ function VerdictRow({ verdict, url }: { verdict: SendVerdict; url: URL }) {
         ))}
       </div>
       {verdict.blocked.length ? (
-        <ul className="p-sc-reasons">
+        <ul className="p-sc-reasons p-sc-indent">
           {verdict.blocked.map((rule) => (
             <li key={rule}>{explainRule(rule, cookie, url)}</li>
           ))}

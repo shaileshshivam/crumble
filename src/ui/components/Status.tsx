@@ -1,5 +1,12 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { CheckIcon, LockIcon, RefreshIcon, WarnIcon } from '../../components/value/icons';
+import {
+  CheckIcon,
+  ChevronIcon,
+  LockIcon,
+  RefreshIcon,
+  WarnIcon
+} from '../../components/value/icons';
 import { selectSiteCount } from '../../state/selectors';
 import { useAppState, useController } from '../app-context';
 
@@ -61,14 +68,24 @@ export function Toast() {
 export function EmptyState({
   title,
   text,
-  action
+  icon,
+  action,
+  compact
 }: {
   title: string;
   text: string;
+  icon?: ReactNode;
   action?: { label: string; run(): void } | undefined;
+  /** Inside a sheet: less space above. */
+  compact?: boolean;
 }) {
   return (
-    <div className="p-empty">
+    <div className={`p-empty${compact ? ' is-compact' : ''}`}>
+      {icon ? (
+        <span className="p-empty-art" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
       <p className="p-empty-title">{title}</p>
       <p className="p-empty-text">{text}</p>
       {action ? (
@@ -134,6 +151,7 @@ export function FrameNote() {
   return (
     <details className="p-frames">
       <summary>
+        <ChevronIcon size={10} className="p-frames-chev" />
         {frames.length} embedded frame{frames.length === 1 ? '' : 's'} with storage
       </summary>
       <ul>
@@ -143,7 +161,9 @@ export function FrameNote() {
               {frame.origin === 'null' ? 'sandboxed frame' : frame.origin}
             </span>
             <span className="p-faint">
-              {frame.error ? 'not accessible' : `${frame.entries.length} keys`}
+              {frame.error
+                ? 'not accessible'
+                : `${frame.entries.length} ${frame.entries.length === 1 ? 'key' : 'keys'}`}
             </span>
             {!frame.error ? (
               <button

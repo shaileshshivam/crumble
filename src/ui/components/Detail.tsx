@@ -7,8 +7,10 @@ import {
 } from '../../../app/cookie-data.js';
 import { evaluateCookiePolicies } from '../../../app/policy-checks.js';
 import { CopyButton } from '../../components/value/CopyButton';
+import { PopMenu } from './PopMenu';
 import {
   CheckIcon,
+  ChevronIcon,
   BackIcon,
   LockIcon,
   PinIcon,
@@ -80,8 +82,12 @@ export function Sheet({
   );
 }
 
+/** Copy formats shown as buttons; the rest are under More. */
+const PRIMARY_FORMATS = 3;
+
 function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: string): void }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(null), 1400);
@@ -90,7 +96,7 @@ function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: 
   return (
     <div className="p-copy-as" role="group" aria-label="Copy as">
       <span className="p-copy-as-label">Copy as</span>
-      {formats.map((format) => (
+      {formats.slice(0, PRIMARY_FORMATS).map((format) => (
         <button
           key={format.label}
           type="button"
@@ -106,6 +112,34 @@ function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: 
           {format.label}
         </button>
       ))}
+      {formats.length > PRIMARY_FORMATS ? (
+        <div className="p-menu-anchor">
+          <button
+            type="button"
+            className="p-pill"
+            aria-haspopup="menu"
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+          >
+            More
+            <ChevronIcon size={10} className={`p-pill-chev${more ? ' is-open' : ''}`} />
+          </button>
+          {more ? (
+            <PopMenu
+              label="More formats"
+              className="p-copy-more"
+              onClose={() => setMore(false)}
+              items={formats.slice(PRIMARY_FORMATS).map((format) => ({
+                label: format.label,
+                run: () =>
+                  void copyText(format.text).then(
+                    (ok) => ok && onCopied(`Copied as ${format.label}`)
+                  )
+              }))}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

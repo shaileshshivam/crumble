@@ -1,3 +1,4 @@
+import { GlobeIcon, KindIcons, SearchIcon } from '../components/value/icons';
 import { useEffect, useRef } from 'react';
 import { PlusIcon } from '../components/value/icons';
 import { selectVisibleCookies, selectVisibleStorage } from '../state/selectors';
@@ -73,6 +74,7 @@ function CookieBody() {
   if (filtered) {
     return (
       <EmptyState
+        icon={<SearchIcon size={20} />}
         title="Nothing matches"
         text="Try another search or clear the filters."
         action={{
@@ -89,6 +91,7 @@ function CookieBody() {
   if (!tab.isWebPage && siteMode === 'site') {
     return (
       <EmptyState
+        icon={<GlobeIcon size={20} />}
         title="Not a website"
         text={`Browser pages don’t have cookies. ${total ? `There are ${total} cookies on other sites.` : ''}`}
         action={
@@ -99,6 +102,7 @@ function CookieBody() {
   }
   return (
     <EmptyState
+      icon={<KindIcons.generic size={20} />}
       title="No cookies yet"
       text={
         siteMode === 'all'
@@ -138,12 +142,14 @@ function StorageBody() {
         <StorageList />
       ) : search ? (
         <EmptyState
+          icon={<SearchIcon size={20} />}
           title="Nothing matches"
           text="Try another search."
           action={{ label: 'Clear search', run: () => controller.setSearch('') }}
         />
       ) : (
         <EmptyState
+          icon={<KindIcons.storage size={20} />}
           title="Empty"
           text={`This page has nothing in ${storage.area === 'sessionStorage' ? 'session' : 'local'} storage.`}
           action={{

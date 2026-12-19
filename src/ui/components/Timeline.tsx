@@ -11,6 +11,8 @@ import {
 import { useAppState, useController } from '../app-context';
 import { hostOf, longDate, relativeTime } from '../format';
 import { Sheet } from './Detail';
+import { EmptyState } from './Status';
+import { ClockIcon } from '../../components/value/icons';
 
 const KIND_LABEL: Record<TimelineKind, string> = {
   added: 'Added',
@@ -132,12 +134,12 @@ export function TimelineSheet() {
           ))}
         </ol>
       ) : (
-        <div className="p-tl-empty">
-          <p className="p-empty-title">No changes yet</p>
-          <p className="p-empty-text">
-            Use the site (sign in, accept a banner, navigate) and its cookie changes show up here.
-          </p>
-        </div>
+        <EmptyState
+          compact
+          icon={<ClockIcon size={20} />}
+          title="No changes yet"
+          text="Use the site (sign in, accept a banner, navigate) and its cookie changes show up here."
+        />
       )}
     </Sheet>
   );

@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { PopMenu } from './PopMenu';
 import {
   getCookieIdentityKey,
   getCookiePartitionSite,
@@ -68,6 +69,8 @@ function onListKeyDown(event: KeyboardEvent<HTMLElement>) {
 interface RowProps {
   id: string;
   icon: ReactNode;
+  /** Tints the icon tile: what kind of value this is. */
+  kind?: string;
   name: string;
   /** Subdomain shown under the meta in the grouped view, e.g. "api". */
   subdomain?: string;
@@ -97,7 +100,7 @@ const Row = memo(function Row(props: RowProps) {
         onClick={props.onOpen}
         aria-label={`${props.name}${props.pinned ? ', pinned' : ''}`}
       >
-        <span className="p-row-icon" aria-hidden="true">
+        <span className="p-row-icon" data-kind={props.kind} aria-hidden="true">
           {props.icon}
           {props.pinned ? <span className="p-pin-dot" /> : null}
         </span>
@@ -194,6 +197,7 @@ function useCookieRowProps() {
         key={id}
         id={id}
         icon={<Icon size={15} />}
+        kind={cookieKind(cookie)}
         name={cookie.name}
         {...(subdomain ? { subdomain } : {})}
         tags={tags}
@@ -374,80 +378,34 @@ export function GroupedCookieList() {
 
 function SiteMenu({ group, onClose }: { group: CookieGroup; onClose(): void }) {
   const controller = useController();
-  const ref = useRef<HTMLDivElement>(null);
   const count = group.cookies.length;
   const noun = count === 1 ? 'cookie' : 'cookies';
-
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, []);
-
-  const run = (action: () => void) => () => {
-    onClose();
-    action();
-  };
-  const items: Array<{ label: string; danger?: boolean; run(): void }> = [
-    {
-      label: `Copy ${count} ${noun} as JSON`,
-      run: run(() => void controller.exportCookies(group.cookies, 'clipboard'))
-    },
-    {
-      label: `Export ${count} ${noun}…`,
-      run: run(() => controller.open({ kind: 'export', cookies: group.cookies }))
-    },
-    {
-      label: `Delete ${count} ${noun}…`,
-      danger: true,
-      run: run(() =>
-        controller.open({
-          kind: 'confirm-delete',
-          title: `Delete ${count} ${noun} from ${group.site}?`,
-          cookies: group.cookies
-        })
-      )
-    }
-  ];
-
   return (
-    <div
-      ref={ref}
-      className="p-pop p-menu p-site-menu"
-      role="menu"
-      aria-label={`Actions for ${group.site}`}
-      onKeyDown={(event) => {
-        const menuItems = [
-          ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
-        ];
-        const index = menuItems.indexOf(document.activeElement as HTMLElement);
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-          ref.current?.parentElement?.querySelector<HTMLElement>('.p-group-more')?.focus();
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          event.stopPropagation();
-          const next =
-            (index + (event.key === 'ArrowDown' ? 1 : -1) + menuItems.length) % menuItems.length;
-          menuItems[next]?.focus();
+    <PopMenu
+      label={`Actions for ${group.site}`}
+      className="p-site-menu"
+      onClose={onClose}
+      items={[
+        {
+          label: `Copy ${count} ${noun} as JSON`,
+          run: () => void controller.exportCookies(group.cookies, 'clipboard')
+        },
+        {
+          label: `Export ${count} ${noun}…`,
+          run: () => controller.open({ kind: 'export', cookies: group.cookies })
+        },
+        {
+          label: `Delete ${count} ${noun}…`,
+          danger: true,
+          run: () =>
+            controller.open({
+              kind: 'confirm-delete',
+              title: `Delete ${count} ${noun} from ${group.site}?`,
+              cookies: group.cookies
+            })
         }
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose();
-      }}
-    >
-      {items.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          className={`p-menu-item${item.danger ? ' is-danger' : ''}`}
-          onClick={item.run}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
+      ]}
+    />
   );
 }
 

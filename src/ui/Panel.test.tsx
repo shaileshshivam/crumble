@@ -363,7 +363,7 @@ describe('panel', () => {
       'other.com'
     ]);
     expect(within(toggles[0]!).getByText('This tab')).toBeTruthy();
-    expect(screen.getByText('2 sites · 3 cookies')).toBeTruthy();
+    expect(screen.getByTitle('2 sites · 3 cookies')).toBeTruthy();
 
     // Collapse with a click, expand with the keyboard.
     fireEvent.click(toggles[0]!);
@@ -484,7 +484,7 @@ describe('panel', () => {
     expect(within(notSent).getAllByText('Secure, but the URL is not HTTPS')).toHaveLength(2);
     expect(within(sheet).getByText('No cookies go with this request.')).toBeTruthy();
 
-    fireEvent.click(within(sheet).getByRole('radio', { name: 'Embedded on another site' }));
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'Embedded' }));
     expect(within(sheet).getByRole('textbox', { name: 'Page that embeds it' })).toBeTruthy();
   });
 

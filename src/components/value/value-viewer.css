@@ -195,19 +195,24 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
+  border: 1px solid var(--g-border);
   border-radius: var(--g-radius-md);
+  color: var(--g-text);
   font: 400 12.5px/1.45 var(--g-font-sans);
 }
-.vv-jwt.is-valid {
-  background: var(--g-good-bg);
+.vv-jwt.is-valid .vv-jwt-row:first-child svg {
   color: var(--g-good);
 }
+.vv-jwt.is-soon,
 .vv-jwt.is-expired {
+  border-color: transparent;
   background: var(--g-warn-bg);
+}
+.vv-jwt.is-soon .vv-jwt-row:first-child,
+.vv-jwt.is-expired .vv-jwt-row:first-child {
   color: var(--g-warn-text);
 }
-.vv-jwt.is-none {
-  background: var(--g-sunken);
+.vv-jwt.is-none .vv-jwt-row:first-child {
   color: var(--g-text-sub);
 }
 .vv-jwt-row {

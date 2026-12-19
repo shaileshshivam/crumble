@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { SearchIcon } from '../../components/value/icons';
 import { useAppStore, useAppState, useController } from '../app-context';
 import { buildCommands, filterCommands, type Command } from '../commands';
 
@@ -72,16 +73,19 @@ export function Menu() {
   );
 }
 
+const SECTION_ORDER: Array<Command['section']> = ['Actions', 'View', 'Go to', 'Export', 'Delete'];
+
 /** ⌘K: search every command. */
 export function CommandPalette() {
   const controller = useController();
   const state = useAppState((s) => s);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const commands = useMemo(
-    () => filterCommands(buildCommands(state, controller), query),
-    [state, controller, query]
-  );
+  // Grouped by section; within one, the search ranking (or menu order) holds.
+  const commands = useMemo(() => {
+    const found = filterCommands(buildCommands(state, controller), query);
+    return SECTION_ORDER.flatMap((section) => found.filter((c) => c.section === section));
+  }, [state, controller, query]);
   const current = Math.min(active, Math.max(0, commands.length - 1));
 
   const run = (command: Command | undefined) => {
@@ -96,53 +100,62 @@ export function CommandPalette() {
       onPointerDown={(event) => event.target === event.currentTarget && controller.close()}
     >
       <div className="p-pop p-palette" role="dialog" aria-modal="true" aria-label="Command palette">
-        <input
-          autoFocus
-          className="p-palette-input"
-          placeholder="Type a command"
-          aria-label="Command"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={commands[current] ? `cmd-${commands[current].id}` : undefined}
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActive(0);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              setActive((current + 1) % Math.max(1, commands.length));
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault();
-              setActive((current - 1 + commands.length) % Math.max(1, commands.length));
-            } else if (event.key === 'Enter') {
-              event.preventDefault();
-              run(commands[current]);
-            } else if (event.key === 'Escape') {
-              event.stopPropagation();
-              controller.close();
-            }
-          }}
-        />
+        <div className="p-palette-field">
+          <SearchIcon size={15} />
+          <input
+            autoFocus
+            className="p-palette-input"
+            placeholder="Type a command"
+            aria-label="Command"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-activedescendant={commands[current] ? `cmd-${commands[current].id}` : undefined}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setActive((current + 1) % Math.max(1, commands.length));
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setActive((current - 1 + commands.length) % Math.max(1, commands.length));
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                run(commands[current]);
+              } else if (event.key === 'Escape') {
+                event.stopPropagation();
+                controller.close();
+              }
+            }}
+          />
+        </div>
         <div className="p-palette-list" role="listbox" id="palette-list">
           {commands.length === 0 ? (
             <div className="p-palette-empty">No matching command</div>
           ) : null}
           {commands.map((command, index) => (
-            <div
-              key={command.id}
-              id={`cmd-${command.id}`}
-              role="option"
-              aria-selected={index === current}
-              className={`p-menu-item${index === current ? ' is-active' : ''}${command.danger ? ' is-danger' : ''}`}
-              onPointerMove={() => setActive(index)}
-              onClick={() => run(command)}
-            >
-              <span>{command.label}</span>
-              <span className="p-hint">{command.hint ?? command.section}</span>
-            </div>
+            <Fragment key={command.id}>
+              {index === 0 || commands[index - 1]!.section !== command.section ? (
+                <div className="p-palette-section" role="presentation">
+                  {command.section}
+                </div>
+              ) : null}
+              <div
+                id={`cmd-${command.id}`}
+                role="option"
+                aria-selected={index === current}
+                className={`p-menu-item${index === current ? ' is-active' : ''}${command.danger ? ' is-danger' : ''}`}
+                onPointerMove={() => setActive(index)}
+                onClick={() => run(command)}
+              >
+                <span>{command.label}</span>
+                {command.hint ? <kbd className="p-palette-key">{command.hint}</kbd> : null}
+              </div>
+            </Fragment>
           ))}
         </div>
       </div>

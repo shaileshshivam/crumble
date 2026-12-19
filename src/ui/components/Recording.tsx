@@ -13,6 +13,8 @@ import {
 import type { ChangedField } from '../../state/timeline';
 import { useAppState, useController } from '../app-context';
 import { hostOf } from '../format';
+import { EmptyState } from './Status';
+import { CheckIcon } from '../../components/value/icons';
 import { Sheet } from './Detail';
 
 const FIELD_LABEL: Record<ChangedField, string> = {
@@ -171,14 +173,16 @@ export function RecordingSheet() {
       </p>
 
       {total === 0 ? (
-        <div className="p-tl-empty">
-          <p className="p-empty-title">Nothing changed</p>
-          <p className="p-empty-text">
-            {scope === 'site' && elsewhere
+        <EmptyState
+          compact
+          icon={<CheckIcon size={20} />}
+          title="Nothing changed"
+          text={
+            scope === 'site' && elsewhere
               ? `No changes on ${site}. ${elsewhere} cookie change${elsewhere === 1 ? '' : 's'} on other sites.`
-              : 'Cookies and page storage are the same as when you started.'}
-          </p>
-        </div>
+              : 'Cookies and page storage are the same as when you started.'
+          }
+        />
       ) : null}
 
       {cookieDiffCount(cookies) ? (

@@ -8,9 +8,7 @@ import {
   SortIcon,
   EyeOffIcon,
   MoreIcon,
-  MoonIcon,
   SearchIcon,
-  SunIcon,
   CloseIcon
 } from '../../components/value/icons';
 import { pendingSite, removeToken } from '../../state/query';
@@ -23,7 +21,6 @@ import {
 } from '../../state/selectors';
 import type { CookieFilter, Scope } from '../../state/app-state';
 import { useAppState, useController } from '../app-context';
-import { useTheme } from '../theme';
 import { Menu } from './Menu';
 
 export function TopBar() {
@@ -31,21 +28,11 @@ export function TopBar() {
   const mask = useAppState((s) => s.settings.mask);
   const menuOpen = useAppState((s) => s.overlay?.kind === 'menu');
   const unseen = useAppState((s) => (s.timeline[0]?.id ?? 0) > s.timelineSeenId);
-  const { resolved, toggle } = useTheme();
 
   return (
     <header className="p-top">
       <BrandMark />
       <h1 className="p-brand">Crumble</h1>
-      <button
-        type="button"
-        className="p-icon-btn"
-        aria-label={resolved === 'dark' ? 'Use light theme' : 'Use dark theme'}
-        title={resolved === 'dark' ? 'Light theme' : 'Dark theme'}
-        onClick={toggle}
-      >
-        {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
-      </button>
       <button
         type="button"
         className="p-icon-btn p-activity-btn"
@@ -249,8 +236,14 @@ export function SiteBar() {
   const siteCount = useAppState(selectSiteCount);
   const cookieCount = useAppState((s) => selectScopedCookies(s).length);
   const allSites = scope === 'cookies' && siteMode === 'all';
+  // Storage belongs to an origin; show it like the cookie view (no https://),
+  // keeping the scheme only when it matters (http).
   const label =
-    scope !== 'cookies' ? origin || tab.domain : siteMode === 'all' ? 'All sites' : tab.domain;
+    scope !== 'cookies'
+      ? (origin || tab.domain).replace(/^https:\/\//, '')
+      : siteMode === 'all'
+        ? 'All sites'
+        : tab.domain;
   const initial = (label.replace(/^https?:\/\/(www\.)?/, '')[0] ?? '?').toUpperCase();
 
   return (
@@ -258,13 +251,18 @@ export function SiteBar() {
       <span className="p-site-badge" aria-hidden="true">
         {allSites ? <GlobeIcon size={12} /> : initial}
       </span>
-      <span className="p-site-name" title={label}>
+      <span
+        className={`p-site-name${allSites ? ' is-fixed' : ''}`}
+        title={scope !== 'cookies' ? origin || label : label}
+      >
         {label}
       </span>
       {allSites ? (
-        <span className="p-site-meta">
-          {siteCount} {siteCount === 1 ? 'site' : 'sites'} · {cookieCount}{' '}
-          {cookieCount === 1 ? 'cookie' : 'cookies'}
+        <span
+          className="p-site-meta"
+          title={`${siteCount} ${siteCount === 1 ? 'site' : 'sites'} · ${cookieCount} ${cookieCount === 1 ? 'cookie' : 'cookies'}`}
+        >
+          {siteCount} {siteCount === 1 ? 'site' : 'sites'}
         </span>
       ) : null}
       {tab.incognito ? <span className="p-tag">Incognito</span> : null}
@@ -302,6 +300,7 @@ export function SiteBar() {
             onClick={() => controller.setGroupBySite(!settings.groupBySite)}
           >
             <GroupIcon size={15} />
+            <span className="p-icon-btn-label">Group</span>
           </button>
         </>
       ) : null}
