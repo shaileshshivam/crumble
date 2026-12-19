@@ -1,19 +1,19 @@
 # Chrome Web Store Listing — Crumble
 
-> Last Updated: 2026-12-18
+> Last Updated: 2026-12-19
 
 ## Store Listing
 
 **Extension Name**
 Crumble
 
-**Short Description** (124 / 132, matches manifest.json)
-Inspect, decode, edit and export cookies and web storage from the side panel. JWT and JSON values are readable and copyable.
+**Short Description** (125 / 132, matches manifest.json)
+Inspect, decode, edit and export cookies, web storage and site data from the side panel. JWTs and JSON become readable trees.
 
 **Detailed Description**
 
 ```
-Crumble shows the cookies, localStorage and sessionStorage of the page you're on, in Chrome's side panel, and lets you read, edit, copy and export them.
+Crumble shows the cookies, localStorage, sessionStorage, IndexedDB and Cache Storage of the page you're on, in Chrome's side panel. Read, decode, edit, copy and export them, and see what changes as you use the site.
 
 READ VALUES, NOT GIBBERISH
 JWTs are decoded into header and payload, with readable dates and a warning when a token has expired. JSON, URL-encoded and Base64 values are shown as a tree. Copy any value, key, path or branch with one click.
@@ -23,6 +23,12 @@ Create, edit, rename and delete cookies and storage keys. The editor checks what
 
 STAY ON TOP OF CHANGES
 The list updates live as the page sets and removes cookies, and highlights what changed. Filter by session, secure, HttpOnly, third-party or policy issues, and pin the ones you watch.
+
+SEE WHAT HAPPENS
+The Activity timeline lists every cookie the site sets, changes or removes. Record a sign-in or checkout and compare before and after. "Will it be sent?" explains which cookies go with any request, and why the others don't. Sizes are checked against browser and server limits.
+
+SITE DATA, READ-ONLY
+Browse IndexedDB databases and stores, and Cache Storage requests and responses. Large stores load in pages and search as you type. Crumble never writes to them.
 
 EXPORT, IMPORT AND PROFILES
 Export cookies or storage as JSON, import them back, or copy a cookie as a header, Set-Cookie line or cURL flag. Save a site's cookies and storage as a profile and switch between sessions (for example, two test accounts) in one click.
@@ -40,29 +46,30 @@ Crumble has no servers and sends nothing anywhere. It reads a site's data only a
 Developer Tools
 
 **Single Purpose**
-View, decode and edit the cookies and web storage of the current website in the side panel.
+View, decode and edit the cookies and site storage (web storage, IndexedDB and Cache Storage) of the current website in the side panel.
 
 **Primary Language**
 English
 
 ## Graphics & Assets
 
-| Asset            | Dimensions  | Status         | Filename                                          |
-| ---------------- | ----------- | -------------- | ------------------------------------------------- |
-| Store Icon       | 128×128 PNG | ✅ Ready       | `icons/icon128.png` (regenerate: `npm run icons`) |
-| Screenshot 1     | 1280×800    | ⬜ Not created |                                                   |
-| Screenshot 2     | 1280×800    | ⬜ Not created |                                                   |
-| Screenshot 3     | 1280×800    | ⬜ Not created |                                                   |
-| Small Promo Tile | 440×280     | ⬜ Not created |                                                   |
+| Asset            | Dimensions  | Status   | Filename                                          |
+| ---------------- | ----------- | -------- | ------------------------------------------------- |
+| Store Icon       | 128×128 PNG | ✅ Ready | `icons/icon128.png` (regenerate: `npm run icons`) |
+| Screenshot 1     | 1280×800    | ✅ Ready | `store/screenshot-1-list.png`                     |
+| Screenshot 2     | 1280×800    | ✅ Ready | `store/screenshot-2-jwt.png`                      |
+| Screenshot 3     | 1280×800    | ✅ Ready | `store/screenshot-3-edit.png`                     |
+| Screenshot 4     | 1280×800    | ✅ Ready | `store/screenshot-4-data.png`                     |
+| Small Promo Tile | 440×280     | ✅ Ready | `store/promo-small-440x280.png`                   |
 
 ### Screenshot Notes
 
-1. A site next to the open panel: cookie list with type badges, one row highlighted as just changed.
-2. A JWT cookie open: decoded payload tree, expiry banner, "Copy as" menu.
-3. The cookie editor with a validation message (e.g. SameSite=None needs Secure).
-4. Profiles dialog comparing a saved profile with the current site.
+Made from the real extension on the e2e test site, so no real accounts or third-party brands appear. Regenerate after UI changes with `npm run store:assets` (writes `store/`).
 
-Use a test site you own (e.g. the e2e test site) so no real accounts or third-party brands appear.
+1. The cookie list with type badges, flags and expiry.
+2. A JWT cookie open: expiry banner, decoded claims with readable dates, "Copy as".
+3. The cookie editor explaining a value the browser would reject.
+4. The Data tab: an IndexedDB store's records with previews and sizes.
 
 ## Permissions Justification
 
@@ -113,7 +120,7 @@ Stored on the device only:
 
 ## Privacy Policy
 
-**Privacy Policy URL**: ⬜ to publish. Draft: [`PRIVACY.md`](PRIVACY.md) (can be served from the GitHub repository or GitHub Pages).
+**Privacy Policy URL**: https://github.com/shaileshshivam/crumble/blob/main/PRIVACY.md (live once the release branch is merged into `main`).
 
 ## Distribution
 
@@ -129,9 +136,9 @@ Stored on the device only:
 
 ## Version History
 
-| Version | Date       | Changes                                                                                                                                                                                                                             | Status |
-| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 1.0.0   | 2026-12-18 | Rebuilt side panel (Graphite design); JWT/JSON/encoded value decoding with copy; per-site access instead of install-time access to all sites; undo for every delete; profiles with compare; keyboard shortcuts and command palette. | Draft  |
+| Version | Date       | Changes                                                                                                                                                                                                                                                                                                                             | Status |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1.0.0   | 2026-12-19 | Rebuilt side panel (Graphite design); JWT/JSON/encoded value decoding with copy; per-site access instead of install-time access to all sites; undo for every delete; profiles with compare; activity, recording and "Will it be sent?"; read-only Data tab for IndexedDB and Cache Storage; keyboard shortcuts and command palette. | Draft  |
 
 Bump `version` in `manifest.json` above any version already published before uploading.
 
@@ -140,13 +147,13 @@ Bump `version` in `manifest.json` above any version already published before upl
 ### Known Issues / Limitations
 
 - Existing users who granted all-sites access at install are expected to keep it after updating (not yet verified with a real Web Store update); new installs start with none and grant per site.
-- "Allow on this site" covers the registrable domain (e.g. `*.example.co.uk`) using a built-in list of common two-part suffixes, not the full Public Suffix List.
+- "Allow on this site" covers the registrable domain (e.g. `*.example.co.uk`, or `alice.github.io` on its own), from the Public Suffix List bundled with the extension.
 - Chrome's own pages (chrome://, the Web Store) can't be inspected; the panel says so.
 
 ### Pre-submission checks (automated)
 
 - `npm run quality`: lint (type-aware, zero warnings), unit tests with coverage floor, type-check, build, package validation (MV3 rules, icon sizes, no source maps, no remote code, no eval or inline script).
-- `npm run test:e2e`: loads the built extension into Chromium and exercises it against a local site with real cookies and storage.
+- `npm run test:e2e`: loads the built extension into Chromium and exercises it against a local site with real cookies and storage, including an adversarial suite of hostile data and races.
 
 ### Rejection History
 

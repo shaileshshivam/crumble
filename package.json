@@ -20,7 +20,8 @@
     "preview:ui": "vite --open /dev/preview.html",
     "test:e2e": "npm run build && playwright test -c e2e/playwright.config.ts",
     "test:coverage": "vitest run --coverage",
-    "icons": "node scripts/render-icons.mjs"
+    "icons": "node scripts/render-icons.mjs",
+    "store:assets": "npm run build && STORE_ASSETS=1 playwright test -c e2e/playwright.config.ts e2e/store-assets.spec.ts"
   },
   "repository": {
     "type": "git",
