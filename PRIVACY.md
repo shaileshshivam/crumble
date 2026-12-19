@@ -6,7 +6,7 @@ Crumble is a browser extension for viewing and editing the cookies, localStorage
 
 ## What Crumble accesses
 
-- **Cookies, web storage, IndexedDB and Cache Storage** of a website (the last two read-only, when you open Site data), only after you allow Crumble on that site (or on all sites). You can withdraw access at any time from Chrome's extension settings.
+- **Cookies, web storage, IndexedDB and Cache Storage** of a website (the last two read-only, when you open the Data tab), only after you allow Crumble on that site (or on all sites). You can withdraw access at any time from Chrome's extension settings.
 - **The address of the active tab**, to know which site's data to show.
 - **While a Local or Session list is open**, a small check runs in that one page to notice when the page changes its storage. It only tells the panel _that_ something changed, and stops when you close the panel, switch tabs or go back to cookies.
 

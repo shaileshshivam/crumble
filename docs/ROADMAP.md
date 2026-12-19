@@ -224,7 +224,12 @@ Shipped, with a narrower design than planned: no `registerContentScripts`. A wat
 
 New scopes listing databases, object stores and records (paged), and caches with their request URLs. Read-only first; values decoded with the existing viewer.
 
-Shipped as a **Site data** sheet (⋯ and ⌘K: "IndexedDB and Cache Storage…") rather than new scope tabs. The list, search and editing paths assume a scope is cookies, local or session, and read-only browsing fits a drill-down sheet better.
+First shipped as a **Site data** sheet behind ⋯, which was hard to find. It is now the fourth tab, **Data** (key `4`): an overview of databases, stores and caches; a store's records or a cache's requests in the main list; a record or response in a detail sheet. Editing, import and All sites don't apply there, and the footer offers **Read again** instead of Add.
+
+- **Large data:** list rows carry a 160-character preview and the value's size; the whole record is read only when opened. Records load 50 at a time and requests 100 at a time, with Load more.
+- **Search:** names in the overview; keys and values inside a store (read in the page, at most 10,000 records, and said so when it stops early); URLs inside a cache. Moving between levels clears the search.
+- **Long text:** keys and URLs wrap at `/`, `.`, `:` and similar, never mid-word; the sheet never scrolls sideways. In the value tree, long strings sit under their key and fold past 600 characters; trees draw 400 rows and JSON 1,500 lines at a time.
+- The e2e performance run builds a 3,001-record store with a 2 MB record and times listing, searching and opening it.
 
 - **IndexedDB:** databases with their version, and stores with record count, key path or auto key, and indexes. Records come in pages of 50, and a record opens in the value viewer.
 - **Record values:** shown as JSON text. Dates become ISO strings; Blob, File, ArrayBuffer and typed arrays are described by type and size; Map and Set are converted. Values over 256 KB are cut, with a note saying so.
