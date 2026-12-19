@@ -21,6 +21,8 @@ export interface ResetPlan {
   sessionStorage: StorageEntry[];
   /** Left alone because they're pinned (when keeping pinned items). */
   kept: number;
+  /** The tab the storage was read from: sessionStorage belongs to one tab. */
+  tabId?: number;
 }
 
 export const isSessionCookie = (cookie: Cookie) => cookie.session || !cookie.expirationDate;

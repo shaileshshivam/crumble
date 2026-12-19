@@ -19,6 +19,18 @@ describe('cookie draft', () => {
     expect(
       draftFromCookie(null, { domain: 'localhost', url: 'http://localhost:3000/' }, NOW).secure
     ).toBe(false);
+    // The partition is the page's schemeful site, not its last two labels.
+    expect(
+      draftFromCookie(
+        null,
+        { domain: 'shop.example.co.uk', url: 'https://shop.example.co.uk/' },
+        NOW
+      ).topLevelSite
+    ).toBe('https://example.co.uk');
+    expect(
+      draftFromCookie(null, { domain: 'alice.github.io', url: 'https://alice.github.io/' }, NOW)
+        .topLevelSite
+    ).toBe('https://alice.github.io');
   });
 
   it('round-trips an existing domain cookie with expiry and partition', () => {

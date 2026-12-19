@@ -5,6 +5,8 @@
  * and chrome.scripting needs the same to read web storage.
  */
 
+import { getDomain } from 'tldts';
+
 export interface PermissionsApi {
   contains(permissions: chrome.permissions.Permissions): Promise<boolean>;
   request(permissions: chrome.permissions.Permissions): Promise<boolean>;
@@ -28,17 +30,16 @@ export interface PermissionService {
 
 export const ALL_SITES = '<all_urls>';
 
-// Second-level labels used under country TLDs (co.uk, com.au, …).
-const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'ne', 'or', 'go']);
-
-/** example.com for app.example.com; example.co.uk for a.example.co.uk. */
+/**
+ * The site a host belongs to, by the Public Suffix List (bundled, so
+ * nothing is fetched): example.com for app.example.com, example.co.uk for
+ * a.example.co.uk, and alice.github.io for alice.github.io, since each
+ * github.io tenant is its own site. IPs and single-label hosts stay as is.
+ */
 export function registrableDomain(hostname: string): string {
-  if (/^[\d.]+$/.test(hostname) || hostname.includes(':') || !hostname.includes('.'))
-    return hostname;
-  const labels = hostname.split('.');
-  const take =
-    labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVEL.has(labels.at(-2)!) ? 3 : 2;
-  return labels.slice(-take).join('.');
+  const host = hostname.replace(/^\./, '');
+  if (/^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.')) return host;
+  return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
 /** Match pattern for a page's whole site, so domain cookies are covered. */

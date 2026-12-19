@@ -589,6 +589,15 @@ describe('reset presets', () => {
     expect(fakeScripting.local()).toEqual({ theme: 'dark', token: '{"a":1}' });
   });
 
+  it('never clears storage in a tab other than the one previewed', async () => {
+    const { controller, fakeScripting } = await setup();
+    const plan = await controller.previewReset('fresh', false);
+    expect(plan?.tabId).toBeTypeOf('number');
+    // As if the panel had moved to another tab of the same site meanwhile.
+    await controller.runReset({ ...plan!, tabId: plan!.tabId! + 1 });
+    expect(fakeScripting.local()).toEqual({ theme: 'dark', token: '{"a":1}' });
+  });
+
   it('log out keeps cookies with an expiry date', async () => {
     const { controller, fakeCookies } = await setup();
     const plan = await controller.previewReset('logout', false);

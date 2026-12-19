@@ -1456,7 +1456,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
             { origin: '', entries: [] },
             { origin: '', entries: [] }
           ];
-    return planReset({
+    const plan = planReset({
       preset,
       site: registrableDomain(tab.domain.toLowerCase()),
       origin: local.origin || session.origin,
@@ -1467,6 +1467,7 @@ export function createAppController(store: Store<AppState>, services: Services) 
       cookiePins: get().cookiePins,
       storagePins: get().storagePins
     });
+    return { ...plan, tabId: tab.id };
   }
 
   /** Removes what the plan lists. One undo puts all of it back. */
@@ -1496,9 +1497,11 @@ export function createAppController(store: Store<AppState>, services: Services) 
     for (const area of ['localStorage', 'sessionStorage'] as const) {
       const entries = plan[area];
       if (!entries.length) continue;
-      // Only on the page the plan was read from.
-      const page = await readFrameQuietly(area);
-      if (page.origin !== plan.origin) {
+      // Only on the page the plan was read from: the same tab, still on the
+      // same origin (another tab of the site has its own sessionStorage).
+      const sameTab = plan.tabId === undefined || plan.tabId === tab.id;
+      const page = sameTab ? await readFrameQuietly(area) : { origin: '' };
+      if (!sameTab || page.origin !== plan.origin) {
         failed += entries.length;
         continue;
       }

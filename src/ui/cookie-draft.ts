@@ -30,7 +30,8 @@ export function toLocalInput(ms: number): string {
 function siteOf(url: string): string {
   try {
     const { protocol, hostname } = new URL(url);
-    return `${protocol}//${hostname.split('.').slice(-2).join('.')}`;
+    // The schemeful site, as Chrome keys partitions: https://example.co.uk.
+    return `${protocol}//${registrableDomain(hostname)}`;
   } catch {
     return '';
   }
