@@ -101,6 +101,7 @@ function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: 
           key={format.label}
           type="button"
           className={`p-pill${copied === format.label ? ' is-copied' : ''}`}
+          aria-label={format.label}
           onClick={async () => {
             if (await copyText(format.text)) {
               setCopied(format.label);
@@ -108,8 +109,12 @@ function CopyAs({ formats, onCopied }: { formats: CopyFormat[]; onCopied(label: 
             }
           }}
         >
-          {copied === format.label ? <CheckIcon size={12} /> : null}
-          {format.label}
+          {/* The check takes the label's place in the same cell, so the pill
+              keeps its width and the row does not shift. */}
+          <span className="p-pill-stack" aria-hidden="true">
+            <span className="p-pill-text">{format.label}</span>
+            <CheckIcon size={12} className="p-pill-done" />
+          </span>
         </button>
       ))}
       {formats.length > PRIMARY_FORMATS ? (

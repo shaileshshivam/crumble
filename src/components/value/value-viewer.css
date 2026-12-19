@@ -31,6 +31,20 @@
   width: auto;
   padding: 0 8px;
 }
+.g-copy-text {
+  display: inline-grid;
+}
+.g-copy-word {
+  grid-area: 1 / 1;
+}
+.g-copy-word.is-done,
+.g-copy.is-copied .g-copy-word.is-idle {
+  visibility: hidden;
+}
+.g-copy.is-copied .g-copy-word.is-done {
+  visibility: visible;
+}
+
 .g-copy:hover {
   background: var(--g-active);
   color: var(--g-text);
@@ -136,8 +150,8 @@
   border-radius: var(--g-radius-lg);
   background: var(--g-sunken);
   padding: 6px;
-  max-height: 60vh;
-  overflow: auto;
+  /* No inner scroll: the value grows with the sheet, which scrolls once. */
+  overflow-x: auto;
 }
 
 .vv-pre {

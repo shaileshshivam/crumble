@@ -838,6 +838,24 @@ kbd + kbd,
   border-color: var(--g-good);
 }
 
+.p-pill-stack {
+  display: inline-grid;
+  place-items: center;
+}
+
+.p-pill-stack > * {
+  grid-area: 1 / 1;
+}
+
+.p-pill-done,
+.p-pill.is-copied .p-pill-text {
+  visibility: hidden;
+}
+
+.p-pill.is-copied .p-pill-done {
+  visibility: visible;
+}
+
 .p-banner {
   display: flex;
   gap: 9px;

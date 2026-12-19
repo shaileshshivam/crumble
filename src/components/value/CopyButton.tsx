@@ -72,7 +72,14 @@ export function CopyButton({
       ) : (
         <CopyIcon size={size === 'sm' ? 12 : 14} />
       )}
-      {showLabel ? <span>{copied ? 'Copied' : label}</span> : null}
+      {showLabel ? (
+        // Both words share one grid cell, so the button keeps the width of
+        // the longer one and nothing beside it moves when it says Copied.
+        <span className="g-copy-text" aria-hidden="true">
+          <span className="g-copy-word is-idle">{label}</span>
+          <span className="g-copy-word is-done">Copied</span>
+        </span>
+      ) : null}
     </button>
   );
 }
