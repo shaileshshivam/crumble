@@ -1,3 +1,5 @@
+import { COOKIE_MAX_BYTES } from '../state/sizes';
+import { registrableDomain } from '../services/permissions';
 import type { Cookie, CookieRecord } from '../services/cookies';
 
 /** Form state for the cookie editor, and its validation and conversion. */
@@ -82,6 +84,11 @@ export function validateCookieDraft(
   else if (/[\s;=,]/.test(draft.name)) errors.name = 'Names can’t contain spaces, “;”, “=” or “,”.';
   if (/[;\r\n]/.test(draft.value))
     errors.value = 'Values can’t contain “;” or line breaks. Encode them first.';
+  else {
+    const bytes = new TextEncoder().encode(draft.name + draft.value).length;
+    if (bytes > COOKIE_MAX_BYTES)
+      errors.value = `Name and value are ${bytes.toLocaleString('en-US')} bytes. Browsers keep at most ${COOKIE_MAX_BYTES.toLocaleString('en-US')}.`;
+  }
   if (!draft.domain.trim()) errors.domain = 'Enter a domain.';
   else if (/[\s/:]/.test(draft.domain))
     errors.domain = 'Use a bare domain like example.com, without https:// or a path.';
@@ -104,7 +111,8 @@ export function validateCookieDraft(
     errors.sameSite = 'SameSite=None requires Secure.';
   if (draft.partitioned) {
     if (!draft.secure) errors.secure = 'Partitioned cookies must be Secure.';
-    if (!/^https:\/\/[^/]+$/.test(draft.topLevelSite))
+    // Chrome keys partitions by scheme too: http://localhost is a real one.
+    if (!/^https?:\/\/[^/\s]+$/.test(draft.topLevelSite))
       errors.topLevelSite = 'Use a site like https://example.com.';
   }
   return errors;
@@ -124,6 +132,33 @@ export function recordFromDraft(draft: CookieDraft, original: Cookie | null): Co
       ? {}
       : { expirationDate: Math.floor(new Date(draft.expires).getTime() / 1000) }),
     ...(original?.storeId ? { storeId: original.storeId } : {}),
-    ...(draft.partitioned ? { partitionKey: { topLevelSite: draft.topLevelSite } } : {})
+    ...(draft.partitioned
+      ? {
+          partitionKey: {
+            topLevelSite: draft.topLevelSite,
+            hasCrossSiteAncestor: crossSiteAncestor(draft, original)
+          }
+        }
+      : {})
   };
+}
+
+/**
+ * Part of Chrome's partition key: whether the cookie lives in a frame
+ * embedded cross-site. Kept from the cookie being edited when its partition
+ * is unchanged; for a new one, true when the cookie's site differs from
+ * the top-level site (an embed's cookie).
+ */
+function crossSiteAncestor(draft: CookieDraft, original: Cookie | null): boolean {
+  const kept = original?.partitionKey;
+  if (kept?.topLevelSite === draft.topLevelSite && typeof kept.hasCrossSiteAncestor === 'boolean')
+    return kept.hasCrossSiteAncestor;
+  let top: string;
+  try {
+    top = new URL(draft.topLevelSite).hostname;
+  } catch {
+    return false;
+  }
+  const site = (host: string) => registrableDomain(host.replace(/^\./, '').toLowerCase());
+  return site(draft.domain.trim()) !== site(top);
 }

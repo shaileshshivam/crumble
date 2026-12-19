@@ -26,6 +26,50 @@ describe('cookie-data', () => {
 });
 
 describe('cookie identity, pins and chrome.cookies details', () => {
+  it('writes and removes a first-party localhost partition over http', () => {
+    const cookie = {
+      name: 'chip',
+      value: 'v',
+      domain: 'localhost',
+      hostOnly: true,
+      path: '/',
+      secure: true,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: false }
+    };
+    expect(buildCookieSetDetails(cookie)).toMatchObject({ url: 'http://localhost/', secure: true });
+    expect(buildCookieRemoveDetails(cookie).url).toBe('http://localhost/');
+    // A cross-site partition, or an https one, keeps https.
+    const crossSite = {
+      ...cookie,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: true }
+    };
+    expect(buildCookieSetDetails(crossSite).url).toBe('https://localhost/');
+    const https = {
+      ...cookie,
+      partitionKey: { topLevelSite: 'https://top.com', hasCrossSiteAncestor: false }
+    };
+    expect(buildCookieSetDetails(https).url).toBe('https://localhost/');
+  });
+
+  it('tells apart partitioned cookies that differ only in the cross-site flag', () => {
+    const base = { name: 'chip', domain: 'localhost', path: '/', storeId: '0' };
+    const plainKey = getCookieIdentityKey({
+      ...base,
+      partitionKey: { topLevelSite: 'http://localhost' }
+    });
+    const firstParty = getCookieIdentityKey({
+      ...base,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: false }
+    });
+    const crossSite = getCookieIdentityKey({
+      ...base,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: true }
+    });
+    // Unchanged for everything but cross-site partitions (saved pins keep working).
+    expect(firstParty).toBe(plainKey);
+    expect(crossSite).not.toBe(firstParty);
+  });
+
   const base = {
     name: 'sid',
     value: 'v',

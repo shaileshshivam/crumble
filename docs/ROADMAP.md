@@ -235,13 +235,33 @@ Shipped as a **Site data** sheet (⋯ and ⌘K: "IndexedDB and Cache Storage…"
 - The dev preview has sample data.
 - The e2e test checks 60 real records over two pages, Date and Blob values, the database list unchanged afterwards, the http message, and a real JSON cache entry and image entry on localhost.
 
-### M16. DevTools panel 🟡
+### M16. DevTools panel: dropped
 
-The same UI as a DevTools panel, inspecting the inspected window's tab. Shares all code; only the tab source differs (like `?tab=`).
+Not needed: the side panel and the `?tab=` pinned view cover it.
 
----
+## Verification before merging
 
-## Not planned
-
-- Syncing profiles or settings across devices: data would leave the device.
-- Analytics or telemetry of any kind.
+- **Every operation in a real browser:** e2e/operations.spec.ts adds to the 25 feature tests.
+  - adding cookies, with Unicode, quotes and empty values
+  - oversize values
+  - copy formats
+  - storage add, delete, undo and pins
+  - storage export and import
+  - profiles: save, fresh visit, apply and delete
+  - keyboard shortcuts and the palette
+  - partitioned cookies
+- **Performance:** unit budgets cover 5,000 cookies and 2,000 keys. A browser run with 3,003 cookies over 151 sites and 1,000 keys gave:
+  - panel open about 0.2 s
+  - All sites about 0.15 s
+  - search about 40 ms
+  - no main-thread task of 50 ms or more while typing a filter
+  - the 1,000-key list about 0.15 s
+  - a 500-cookie burst settles in about 0.25 s
+- **Fixed during verification:**
+  - Editing a partitioned cookie on an http top-level site (localhost) was blocked by validation.
+  - Saving one created a second cookie, because Chrome's `hasCrossSiteAncestor` part of the partition key was dropped.
+  - Cookies differing only in that flag shared an identity, so one was hidden.
+  - Writes for first-party http partitions now use an http URL.
+  - Cookies over 4,096 bytes are refused in the form with the byte count, instead of a generic browser error.
+  - Long lists render in batches of 200, which load as you scroll or with "Show more". Typing no longer blocks for about 150 ms with thousands of matches.
+- The browser suite passed 34 of 34 in three consecutive runs.

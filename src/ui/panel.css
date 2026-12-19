@@ -2684,3 +2684,11 @@ span.p-field-warn {
   color: var(--g-text);
   overflow-wrap: anywhere;
 }
+
+/* Long lists: the row that loads the next batch. */
+.p-more {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 14px;
+  list-style: none;
+}

@@ -211,13 +211,57 @@ function useCookieRowProps() {
   };
 }
 
+/** Rows rendered at once; more follow as the end of the list comes near. */
+export const ROW_BATCH = 200;
+
+/**
+ * Renders long lists in batches, so a keystroke or change event costs the
+ * same with 300 rows or 30,000. The batch resets only when what's shown
+ * changes (search, filter, view), never on live updates, so scrolling
+ * position holds.
+ */
+function useRowLimit(total: number) {
+  const resetKey = useAppState((s) => `${s.scope}|${s.siteMode}|${s.filter}|${s.search}`);
+  const [limit, setLimit] = useState(ROW_BATCH);
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) {
+    setKey(resetKey);
+    setLimit(ROW_BATCH);
+  }
+  const sentinel = useRef<HTMLLIElement>(null);
+  const more = total - limit;
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || more <= 0 || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setLimit((n) => n + ROW_BATCH);
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [more]);
+  const moreRow =
+    more > 0 ? (
+      <li ref={sentinel} className="p-more">
+        <button type="button" className="p-link-btn" onClick={() => setLimit((n) => n + ROW_BATCH)}>
+          Show {Math.min(more, ROW_BATCH)} more of {more.toLocaleString()}
+        </button>
+      </li>
+    ) : null;
+  return { limit, moreRow };
+}
+
 export function CookieList() {
   const cookies = useAppState(selectVisibleCookies);
   const siteMode = useAppState((s) => s.siteMode);
   const row = useCookieRowProps();
+  const { limit, moreRow } = useRowLimit(cookies.length);
   return (
     <ul className="p-list" aria-label="Cookies" onKeyDown={onListKeyDown}>
-      {cookies.map((cookie) => row(cookie, siteMode === 'all' ? 'host' : 'expiry'))}
+      {cookies.slice(0, limit).map((cookie) => row(cookie, siteMode === 'all' ? 'host' : 'expiry'))}
+      {moreRow}
     </ul>
   );
 }
@@ -239,9 +283,25 @@ export function GroupedCookieList() {
   const isCollapsed = (group: CookieGroup) =>
     filtering ? false : (collapsedSites[group.site] ?? (autoCollapse && !group.current));
 
+  // One row budget across all groups (a heading counts as a row).
+  const total = groups.reduce(
+    (sum, group) => sum + 1 + (isCollapsed(group) ? 0 : group.cookies.length),
+    0
+  );
+  const { limit, moreRow } = useRowLimit(total);
+  let budget = limit;
+  const shown: Array<{ group: CookieGroup; rows: number }> = [];
+  for (const group of groups) {
+    if (budget <= 0) break;
+    budget -= 1;
+    const rows = isCollapsed(group) ? 0 : Math.min(group.cookies.length, budget);
+    budget -= rows;
+    shown.push({ group, rows });
+  }
+
   return (
     <ul className="p-groups" aria-label="Cookies by site" onKeyDown={onListKeyDown}>
-      {groups.map((group) => {
+      {shown.map(({ group, rows }) => {
         const collapsed = isCollapsed(group);
         const listId = `site-${group.site}`;
         const count = group.cookies.length;
@@ -301,12 +361,13 @@ export function GroupedCookieList() {
             </div>
             {collapsed ? null : (
               <ul className="p-list" id={listId} aria-label={`${group.site} cookies`}>
-                {group.cookies.map((cookie) => row(cookie, 'expiry', group.site))}
+                {group.cookies.slice(0, rows).map((cookie) => row(cookie, 'expiry', group.site))}
               </ul>
             )}
           </li>
         );
       })}
+      {moreRow}
     </ul>
   );
 }
@@ -400,6 +461,7 @@ export function StorageList() {
   const mask = useAppState((s) => s.settings.mask);
   const onCopied = (label: string) =>
     controller.notify(label.replace(/^Copy/, 'Copied'), 'success');
+  const { limit, moreRow } = useRowLimit(entries.length);
 
   return (
     <ul
@@ -407,7 +469,7 @@ export function StorageList() {
       aria-label={area === 'sessionStorage' ? 'Session storage' : 'Local storage'}
       onKeyDown={onListKeyDown}
     >
-      {entries.map((entry) => {
+      {entries.slice(0, limit).map((entry) => {
         const tag = valueTag(entry.value);
         return (
           <Row
@@ -427,6 +489,7 @@ export function StorageList() {
           />
         );
       })}
+      {moreRow}
     </ul>
   );
 }

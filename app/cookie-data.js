@@ -46,7 +46,13 @@ export function getCookieIdentityKey(cookie) {
   const path = cookie.path || '/';
   const storeId = cookie.storeId || '0';
   const partition = getCookiePartitionSite(cookie);
-  return [storeId, cookie.domain, path, cookie.name, partition].join('|');
+  const key = [storeId, cookie.domain, path, cookie.name, partition].join('|');
+  // Chrome keeps a cookie set from a cross-site frame apart from one set
+  // first-party under the same top-level site. Marked only when set, so
+  // keys of every other cookie (and saved pins and locks) stay as they were.
+  return cookie.partitionKey && cookie.partitionKey.hasCrossSiteAncestor === true
+    ? `${key}|cross-site`
+    : key;
 }
 
 /**
@@ -172,7 +178,11 @@ export function buildCookieSetDetails(cookie, options = {}) {
 
   /** @type {Record<string, unknown>} */
   const details = {
-    url: deriveCookieUrl({ domain: cookie.domain, path, secure }),
+    url: deriveCookieUrl({
+      domain: cookie.domain,
+      path,
+      secure: urlIsSecure(secure, partitionKey)
+    }),
     name: cookie.name,
     value: typeof cookie.value === 'string' ? cookie.value : '',
     path,
@@ -203,6 +213,28 @@ export function buildCookieSetDetails(cookie, options = {}) {
 }
 
 /**
+ * Scheme of the URL a cookie is written or removed through. A first-party
+ * partition on an http top-level site (localhost: the one http origin where
+ * Secure cookies are allowed) must be reached over http, because Chrome
+ * treats https://localhost as a different site from http://localhost.
+ *
+ * @param {boolean} secure
+ * @param {CookiePartitionKey | null | undefined} partitionKey
+ * @returns {boolean}
+ */
+function urlIsSecure(secure, partitionKey) {
+  if (
+    partitionKey &&
+    partitionKey.hasCrossSiteAncestor !== true &&
+    typeof partitionKey.topLevelSite === 'string' &&
+    partitionKey.topLevelSite.startsWith('http://')
+  ) {
+    return false;
+  }
+  return secure;
+}
+
+/**
  * Builds the argument for `chrome.cookies.remove`.
  *
  * @param {{
@@ -218,7 +250,10 @@ export function buildCookieSetDetails(cookie, options = {}) {
 export function buildCookieRemoveDetails(cookie) {
   /** @type {Record<string, unknown>} */
   const details = {
-    url: deriveCookieUrl(cookie),
+    url: deriveCookieUrl({
+      ...cookie,
+      secure: urlIsSecure(Boolean(cookie.secure), normalizePartitionKey(cookie.partitionKey))
+    }),
     name: cookie.name
   };
   if (typeof cookie.storeId === 'string' && cookie.storeId) {

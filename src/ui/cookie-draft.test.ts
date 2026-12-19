@@ -51,6 +51,48 @@ describe('cookie draft', () => {
     expect(Math.abs(record.expirationDate! - (NOW / 1000 + 3600))).toBeLessThan(60);
   });
 
+  it('keeps the partition’s cross-site flag, so an edit replaces the cookie', () => {
+    const firstParty = makeCookie({
+      name: 'chip',
+      domain: 'localhost',
+      secure: true,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: false }
+    });
+    const embedded = makeCookie({
+      name: 'chip',
+      domain: 'localhost',
+      secure: true,
+      partitionKey: { topLevelSite: 'http://localhost', hasCrossSiteAncestor: true }
+    });
+    for (const cookie of [firstParty, embedded]) {
+      const draft = { ...draftFromCookie(cookie, tab, NOW), value: 'edited' };
+      expect(validateCookieDraft(draft, NOW)).toEqual({});
+      expect(recordFromDraft(draft, cookie).partitionKey).toEqual(cookie.partitionKey);
+    }
+    // New cookies: an embed's cookie (other site) is cross-site; the site's own isn't.
+    const fresh = draftFromCookie(null, tab, NOW);
+    const make = (domain: string) =>
+      recordFromDraft(
+        {
+          ...fresh,
+          name: 'n',
+          domain,
+          partitioned: true,
+          secure: true,
+          topLevelSite: 'https://top.com'
+        },
+        null
+      ).partitionKey;
+    expect(make('widget.example')).toEqual({
+      topLevelSite: 'https://top.com',
+      hasCrossSiteAncestor: true
+    });
+    expect(make('cdn.top.com')).toEqual({
+      topLevelSite: 'https://top.com',
+      hasCrossSiteAncestor: false
+    });
+  });
+
   it('flags what browsers would reject', () => {
     const base = draftFromCookie(null, tab, NOW);
     const errors = (patch: Partial<typeof base>) => validateCookieDraft({ ...base, ...patch }, NOW);
@@ -73,5 +115,15 @@ describe('cookie draft', () => {
     expect(
       errors({ name: 'x', partitioned: true, topLevelSite: 'example.com' }).topLevelSite
     ).toMatch(/https:/);
+    // An http partition (Chrome uses one for localhost) can be kept.
+    expect(
+      errors({ name: 'x', partitioned: true, topLevelSite: 'http://localhost' }).topLevelSite
+    ).toBeUndefined();
+    // Size: name plus value, in UTF-8 bytes, as browsers count them.
+    expect(errors({ name: 'x', value: 'y'.repeat(4095) }).value).toBeUndefined();
+    expect(errors({ name: 'x', value: 'y'.repeat(4096) }).value).toBe(
+      'Name and value are 4,097 bytes. Browsers keep at most 4,096.'
+    );
+    expect(errors({ name: 'x', value: '✓'.repeat(1366) }).value).toMatch(/4,099 bytes/);
   });
 });
